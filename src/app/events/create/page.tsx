@@ -1,8 +1,9 @@
 "use client";
-import React, { useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 
+// ---- Ticket Tier Editor ----------------------------------------------------
 function TicketTierEditor({
   tiers,
   setTiers,
@@ -10,52 +11,115 @@ function TicketTierEditor({
   tiers: { name: string; price: string }[];
   setTiers: React.Dispatch<React.SetStateAction<{ name: string; price: string }[]>>;
 }) {
-  const update = (idx: number, key: string, value: string) => {
+  const add = () => setTiers([...tiers, { name: "General", price: "0" }]);
+  const remove = (idx: number) => setTiers(tiers.filter((_, i) => i !== idx));
+  const update = (idx: number, key: keyof (typeof tiers)[number], value: string) => {
     const next = tiers.slice();
     next[idx] = { ...next[idx], [key]: value };
     setTiers(next);
   };
-  const add = () => setTiers([...tiers, { name: "Regular", price: "0" }]);
-  const remove = (idx: number) => setTiers(tiers.filter((_, i) => i !== idx));
 
   return (
     <div className="space-y-3">
       {tiers.map((t, i) => (
-        <div key={i} className="flex items-center gap-3 p-3 border rounded-lg bg-white">
-          <div className="flex-1">
-            <input className="w-full px-3 py-2 rounded-md border" placeholder="Tier name (e.g. Regular)" value={t.name} onChange={(e) => update(i, "name", e.target.value)} />
-            <input className="mt-2 w-40 px-3 py-2 rounded-md border" placeholder="Price" type="number" step="0.01" value={t.price} onChange={(e) => update(i, "price", e.target.value)} />
+        <div
+          key={i}
+          className="flex flex-col sm:flex-row items-center gap-3 p-4 rounded-xl border border-emerald-900/10 bg-white/90 dark:bg-neutral-900/60 backdrop-blur shadow-sm"
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full">
+            <div>
+              <label className="text-xs font-medium text-emerald-800/80 dark:text-emerald-200">Tier name</label>
+              <input
+                className="mt-1 w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-neutral-700 bg-white/95 dark:bg-neutral-900/70"
+                placeholder="e.g. General, VIP"
+                value={t.name}
+                onChange={(e) => update(i, "name", e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-emerald-800/80 dark:text-emerald-200">Price (USD)</label>
+              <div className="mt-1 relative">
+                <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-emerald-700/80">$</span>
+                <input
+                  className="pl-7 w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-neutral-700 bg-white/95 dark:bg-neutral-900/70"
+                  placeholder="0.00"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={t.price}
+                  onChange={(e) => update(i, "price", e.target.value)}
+                />
+              </div>
+            </div>
           </div>
-          <button type="button" onClick={() => remove(i)} className="px-3 py-2 bg-red-50 text-red-600 rounded">Remove</button>
+          <div className="w-full sm:w-auto flex justify-end">
+            <button
+              type="button"
+              onClick={() => remove(i)}
+              className="px-3 py-2 rounded-lg text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 text-sm"
+            >
+              Remove
+            </button>
+          </div>
         </div>
       ))}
-      <div>
-        <button type="button" onClick={add} className="px-4 py-2 bg-emerald-600 text-white rounded-md">Add Tier</button>
-      </div>
+
+      <button
+        type="button"
+        onClick={add}
+        className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-gradient-to-r from-emerald-600 to-green-700 text-white font-semibold shadow hover:opacity-95"
+      >
+        <span className="text-lg">＋</span>
+        <span>Add tier</span>
+      </button>
     </div>
   );
 }
 
+// ---- Create Event Page -----------------------------------------------------
+const CATEGORY_OPTIONS = [
+  "Music",
+  "Business",
+  "Technology",
+  "Sports",
+  "Religious",
+  "Online",
+] as const;
+
+type Category = (typeof CATEGORY_OPTIONS)[number];
+
 export default function CreateEventPage() {
   const [title, setTitle] = useState("");
-  const [banner, setBanner] = useState("");
+  const [category, setCategory] = useState<Category | "">("");
+  const [bannerUrl, setBannerUrl] = useState("");
   const [bannerPreview, setBannerPreview] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [date, setDate] = useState("");
   const [time, setTime] = useState("");
   const [venue, setVenue] = useState("");
+  const [capacity, setCapacity] = useState<string>("");
   const [speakers, setSpeakers] = useState("");
-  const [schedule, setSchedule] = useState("");
+  const [description, setDescription] = useState("");
   const [organizer, setOrganizer] = useState("");
   const [contact, setContact] = useState("");
-  const [tiers, setTiers] = useState<{ name: string; price: string }[]>([]);
-  const [preview, setPreview] = useState(false);
-  const [reviews, setReviews] = useState<{ name: string; rating: number; text: string }[]>([]);
-  const [newReview, setNewReview] = useState({ name: "", rating: 5, text: "" });
+  const [tiers, setTiers] = useState<{ name: string; price: string }[]>([{ name: "General", price: "0" }]);
+  const [saving, setSaving] = useState<"idle" | "saving" | "saved">("idle");
 
-  const mapSrc = venue
-    ? `https://maps.google.com/maps?q=${encodeURIComponent(venue)}&output=embed`
-    : "";
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // handle file upload preview
+  // Derived values
+  const mapSrc = venue ? `https://maps.google.com/maps?q=${encodeURIComponent(venue)}&output=embed` : "";
+  const canPublish = useMemo(() => title.trim() && date && time && venue && tiers.length > 0, [title, date, time, venue, tiers]);
+
+  // Mock auto-save on any field change
+  useEffect(() => {
+    if (saving === "saving") return; // already saving
+    setSaving("saving");
+    const t = setTimeout(() => setSaving("saved"), 500);
+    return () => clearTimeout(t);
+  }, [title, category, bannerUrl, bannerPreview, date, time, venue, capacity, speakers, description, organizer, contact, JSON.stringify(tiers)]);
+
+  // Banner upload handlers
   const handleBannerFile = (f?: File) => {
     if (!f) {
       setBannerPreview(null);
@@ -65,195 +129,394 @@ export default function CreateEventPage() {
     setBannerPreview(url);
   };
 
-  function submitReview(e: React.FormEvent) {
+  const onDrop: React.DragEventHandler<HTMLLabelElement> = (e) => {
     e.preventDefault();
-    if (!newReview.name || !newReview.text) return;
-    setReviews([...reviews, newReview]);
-    setNewReview({ name: "", rating: 5, text: "" });
-  }
+    e.stopPropagation();
+    setDragging(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file && file.type.startsWith("image/")) handleBannerFile(file);
+  };
+
+  const onDragOver: React.DragEventHandler<HTMLLabelElement> = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDragging(true);
+  };
+
+  const onDragLeave: React.DragEventHandler<HTMLLabelElement> = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDragging(false);
+  };
 
   return (
-    <div className="min-h-screen bg-[--background] text-[--foreground] py-12">
-      <div className="max-w-5xl mx-auto px-6">
-        <div className="flex items-center justify-between mb-6">
-          <h1 className="text-2xl font-bold">Create Event</h1>
-          <Link href="/" className="text-sm text-emerald-600 hover:underline">Back to home</Link>
+    <div className="min-h-screen bg-[--background] text-[--foreground]">
+      {/* Top Hero */}
+      <header className="w-full bg-gradient-to-b from-emerald-700 to-emerald-600 text-white">
+        <div className="max-w-6xl mx-auto px-6 py-10 sm:py-14">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight">Create a New Event</h1>
+              <p className="mt-2 opacity-90">Craft a stunning listing with banner, schedule, pricing, and a live preview.</p>
+            </div>
+            <Link href="/" className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-white text-emerald-700 font-semibold shadow hover:opacity-95">
+              <span>←</span>
+              <span>Back</span>
+            </Link>
+          </div>
         </div>
+      </header>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          <form className="lg:col-span-2 space-y-6" onSubmit={(e) => e.preventDefault()}>
-            <div className="space-y-2">
-              <label className="block text-sm font-medium mb-1">Event banner (URL or upload)</label>
-              <input value={banner} onChange={(e) => setBanner(e.target.value)} placeholder="https://..." className="w-full px-3 py-2 rounded-md border" />
-              <div className="flex items-center gap-3">
-                <input
-                  id="banner-file"
-                  type="file"
-                  accept="image/*"
-                  onChange={(e) => handleBannerFile(e.target.files ? e.target.files[0] : undefined)}
-                  className="text-sm"
-                />
-                <button type="button" onClick={() => { setBanner(''); handleBannerFile(); }} className="text-sm text-neutral-500">Clear</button>
-              </div>
-              <div className="mt-2">
-                <small className="text-xs text-neutral-500">Preview will appear in the event preview panel below.</small>
-              </div>
-            </div>
+      {/* Saving indicator */}
+      <div className="sticky top-0 z-20">
+        <div className="mx-auto max-w-6xl px-6">
+          <div className="mt-3 inline-flex items-center gap-2 rounded-full border border-emerald-900/10 bg-white/90 dark:bg-neutral-900/70 backdrop-blur px-3 py-1 text-sm shadow-sm">
+            {saving === "saving" ? (
+              <>
+                <span className="inline-block h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                <span>Saving draft…</span>
+              </>
+            ) : (
+              <>
+                <span className="inline-block h-2 w-2 rounded-full bg-emerald-500" />
+                <span>Saved</span>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
 
-            <div>
-              <label className="block text-sm font-medium mb-1">Title</label>
-              <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Event title" className="w-full px-3 py-2 rounded border" />
-            </div>
+      {/* Main Content */}
+      <div className="max-w-6xl mx-auto px-6 py-10 grid grid-cols-1 lg:grid-cols-3 gap-8">
+        {/* Left: Form */}
+        <form className="lg:col-span-2 space-y-8" onSubmit={(e) => e.preventDefault()}>
+          {/* Card: Banner */}
+          <section className="rounded-2xl border border-emerald-900/10 bg-white/95 dark:bg-neutral-900/70 backdrop-blur shadow-sm">
+            <div className="p-6">
+              <h2 className="text-lg font-semibold">Event banner</h2>
+              <p className="text-sm text-emerald-700/80 mt-1">Upload a high-quality banner. Recommended 1600×900.</p>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium mb-1">Time</label>
-                <input value={time} onChange={(e) => setTime(e.target.value)} placeholder="Date & time" className="w-full px-3 py-2 rounded border" />
-              </div>
-              <div>
-                <label className="block text-sm font-medium mb-1">Venue</label>
-                <input value={venue} onChange={(e) => setVenue(e.target.value)} placeholder="Venue address" className="w-full px-3 py-2 rounded border" />
-              </div>
-            </div>
+              <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-3">
+                  <label className="block text-sm font-medium">Banner URL</label>
+                  <input
+                    value={bannerUrl}
+                    onChange={(e) => setBannerUrl(e.target.value)}
+                    placeholder="https://…"
+                    className="w-full px-3 py-2.5 rounded-xl border border-gray-200 dark:border-neutral-700 bg-white/95 dark:bg-neutral-900/70"
+                  />
 
-            <div>
-              <label className="block text-sm font-medium mb-1">Speakers / Artists</label>
-              <input value={speakers} onChange={(e) => setSpeakers(e.target.value)} placeholder="Comma separated names" className="w-full px-3 py-2 rounded border" />
-            </div>
+                  <div className="text-xs text-emerald-700/80">Or upload below</div>
 
-            <div>
-              <label className="block text-sm font-medium mb-1">Schedule / Description</label>
-              <textarea value={schedule} onChange={(e) => setSchedule(e.target.value)} placeholder="Add schedule or a long description" className="w-full px-3 py-2 rounded border h-28" />
-            </div>
-
-            <div>
-              <h3 className="font-semibold mb-2">Ticket pricing tiers</h3>
-              <TicketTierEditor tiers={tiers} setTiers={setTiers} />
-            </div>
-
-            <div className="flex gap-3">
-              <button type="button" onClick={() => setPreview(!preview)} className="px-4 py-2 rounded bg-emerald-600 text-white">{preview ? 'Hide Preview' : 'Preview Event'}</button>
-              <button type="button" className="px-4 py-2 rounded border">Save draft (client-only)</button>
-            </div>
-          </form>
-
-          <aside className="space-y-6 lg:sticky lg:top-24">
-            <div className="p-4 rounded border">
-              <h4 className="font-semibold mb-2">Organizer</h4>
-              <input value={organizer} onChange={(e) => setOrganizer(e.target.value)} placeholder="Organizer name" className="w-full px-3 py-2 rounded border mb-2" />
-              <input value={contact} onChange={(e) => setContact(e.target.value)} placeholder="Contact email or phone" className="w-full px-3 py-2 rounded border" />
-            </div>
-
-            <div className="p-4 rounded border">
-              <h4 className="font-semibold mb-2">Map</h4>
-              {mapSrc ? (
-                <div className="w-full h-40 overflow-hidden rounded">
-                  <iframe title="map" src={mapSrc} className="w-full h-40 border-0" />
-                </div>
-              ) : (
-                <div className="h-40 flex items-center justify-center text-sm text-emerald-600">Enter a venue to preview map</div>
-              )}
-            </div>
-
-            <div className="p-4 rounded border bg-white">
-              <h4 className="font-semibold mb-3">Live Preview</h4>
-              <div className="space-y-3">
-                <div className="w-full h-40 bg-gray-100 rounded overflow-hidden">
-                  {(bannerPreview || banner) ? (
-                    <div className="w-full h-40 relative">
-                      <Image src={bannerPreview ?? banner} alt="banner" fill className="object-cover" unoptimized />
+                  <label
+                    htmlFor="banner-file"
+                    onDrop={onDrop}
+                    onDragOver={onDragOver}
+                    onDragLeave={onDragLeave}
+                    className={[
+                      "relative flex items-center justify-center w-full h-36 rounded-xl border-2 border-dashed cursor-pointer",
+                      dragging ? "border-emerald-500 bg-emerald-50" : "border-emerald-900/20 hover:border-emerald-500/60",
+                      "bg-white/80 dark:bg-neutral-900/50",
+                    ].join(" ")}
+                  >
+                    <input
+                      ref={fileInputRef}
+                      id="banner-file"
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => handleBannerFile(e.target.files?.[0])}
+                    />
+                    <div className="text-center">
+                      <div className="text-2xl">🖼️</div>
+                      <div className="font-medium">Drag & drop an image</div>
+                      <div className="text-xs text-emerald-700/80">or click to browse</div>
                     </div>
+                  </label>
+
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="px-4 py-2 rounded-lg border border-emerald-900/20 hover:border-emerald-500/60"
+                    >
+                      Choose file
+                    </button>
+                    {(bannerUrl || bannerPreview) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBannerUrl("");
+                          setBannerPreview(null);
+                        }}
+                        className="px-4 py-2 rounded-lg text-red-700 bg-red-50 border border-red-200 hover:bg-red-100"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="rounded-xl overflow-hidden border border-emerald-900/10 bg-emerald-50/40 h-36 relative">
+                  {bannerPreview || bannerUrl ? (
+                    <Image src={bannerPreview ?? bannerUrl} alt="banner" fill className="object-cover" unoptimized />
                   ) : (
-                    <div className="w-full h-40 flex items-center justify-center text-neutral-400">No banner</div>
+                    <div className="h-full w-full flex items-center justify-center text-emerald-700/60 text-sm">Preview</div>
                   )}
                 </div>
+              </div>
+            </div>
+          </section>
+
+          {/* Card: Basics */}
+          <section className="rounded-2xl border border-emerald-900/10 bg-white/95 dark:bg-neutral-900/70 backdrop-blur shadow-sm">
+            <div className="p-6 space-y-5">
+              <h2 className="text-lg font-semibold">Basics</h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <div className="text-lg font-semibold">{title || 'Untitled event'}</div>
-                  <div className="text-sm text-emerald-600">{time} • {venue}</div>
+                  <label className="block text-sm font-medium">Title</label>
+                  <input
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="Event title"
+                    className="mt-1 w-full px-3 py-2.5 rounded-xl border border-gray-200 dark:border-neutral-700 bg-white/95 dark:bg-neutral-900/70"
+                  />
+                  {!title.trim() && (
+                    <p className="mt-1 text-xs text-red-600">Title is required.</p>
+                  )}
                 </div>
-                <div className="flex gap-2">
-                  <button className="flex-1 px-3 py-2 rounded bg-emerald-600 text-white">Book Ticket</button>
-                  <button className="px-3 py-2 rounded border">Share</button>
+
+                <div>
+                  <label className="block text-sm font-medium">Category</label>
+                  <select
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value as Category)}
+                    className="mt-1 w-full px-3 py-2.5 rounded-xl border border-gray-200 dark:border-neutral-700 bg-white/95 dark:bg-neutral-900/70"
+                  >
+                    <option value="">Select category</option>
+                    {CATEGORY_OPTIONS.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium">Date</label>
+                  <input
+                    type="date"
+                    value={date}
+                    onChange={(e) => setDate(e.target.value)}
+                    className="mt-1 w-full px-3 py-2.5 rounded-xl border border-gray-200 dark:border-neutral-700 bg-white/95 dark:bg-neutral-900/70"
+                  />
+                  {!date && <p className="mt-1 text-xs text-red-600">Date is required.</p>}
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium">Time</label>
+                  <input
+                    type="time"
+                    value={time}
+                    onChange={(e) => setTime(e.target.value)}
+                    className="mt-1 w-full px-3 py-2.5 rounded-xl border border-gray-200 dark:border-neutral-700 bg-white/95 dark:bg-neutral-900/70"
+                  />
+                  {!time && <p className="mt-1 text-xs text-red-600">Time is required.</p>}
+                </div>
+
+                <div className="md:col-span-2">
+                  <label className="block text-sm font-medium">Venue / Address</label>
+                  <input
+                    value={venue}
+                    onChange={(e) => setVenue(e.target.value)}
+                    placeholder="Venue address"
+                    className="mt-1 w-full px-3 py-2.5 rounded-xl border border-gray-200 dark:border-neutral-700 bg-white/95 dark:bg-neutral-900/70"
+                  />
+                  {!venue.trim() && (
+                    <p className="mt-1 text-xs text-red-600">Venue is required.</p>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium">Capacity</label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={capacity}
+                    onChange={(e) => setCapacity(e.target.value)}
+                    placeholder="Optional"
+                    className="mt-1 w-full px-3 py-2.5 rounded-xl border border-gray-200 dark:border-neutral-700 bg-white/95 dark:bg-neutral-900/70"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium">Speakers / Artists</label>
+                  <input
+                    value={speakers}
+                    onChange={(e) => setSpeakers(e.target.value)}
+                    placeholder="Comma separated names"
+                    className="mt-1 w-full px-3 py-2.5 rounded-xl border border-gray-200 dark:border-neutral-700 bg-white/95 dark:bg-neutral-900/70"
+                  />
+                </div>
+
+                <div className="md:col-span-2">
+                  <label className="block text-sm font-medium">Description / Schedule</label>
+                  <textarea
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder="Add schedule, highlights, or details"
+                    className="mt-1 w-full px-3 py-2.5 rounded-xl border border-gray-200 dark:border-neutral-700 bg-white/95 dark:bg-neutral-900/70 h-32"
+                  />
                 </div>
               </div>
             </div>
-          </aside>
-        </div>
+          </section>
 
-        {preview && (
-          <div className="mt-12 p-6 rounded-lg border bg-white">
-            <div className="mb-4">
-              {banner ? (
-                <div className="w-full h-48 relative rounded overflow-hidden">
-                  <Image src={banner} alt="banner" fill className="object-cover" unoptimized />
+          {/* Card: Tickets */}
+          <section className="rounded-2xl border border-emerald-900/10 bg-white/95 dark:bg-neutral-900/70 backdrop-blur shadow-sm">
+            <div className="p-6 space-y-4">
+              <div className="flex items-center justify-between">
+                <h2 className="text-lg font-semibold">Ticket pricing</h2>
+                <div className="text-sm text-emerald-700/80">
+                  {tiers.length} tier{tiers.length === 1 ? "" : "s"}
                 </div>
-              ) : (
-                <div className="w-full h-48 bg-gray-100 rounded flex items-center justify-center text-gray-400">No banner</div>
-              )}
+              </div>
+              <TicketTierEditor tiers={tiers} setTiers={setTiers} />
             </div>
+          </section>
 
-            <h2 className="text-2xl font-bold mb-2">{title || 'Untitled event'}</h2>
-            <div className="text-sm text-emerald-600 mb-4">{time} • {venue}</div>
-
-            <div className="mb-6">
-              <h3 className="font-semibold">About</h3>
-              <p className="text-sm mt-2 whitespace-pre-wrap">{schedule || 'No description provided.'}</p>
-            </div>
-
-            <div className="mb-6">
-              <h3 className="font-semibold">Organizer</h3>
-              <p className="text-sm">{organizer || 'No organizer provided.'} {contact && (<span className="text-sm">• {contact}</span>)}</p>
-            </div>
-
-            <div className="mb-6">
-              <h3 className="font-semibold">Tickets</h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-3">
-                {tiers.length === 0 && <div className="text-sm text-emerald-600">No ticket tiers defined.</div>}
-                {tiers.map((t, i) => (
-                  <div key={i} className="p-3 border rounded">
-                    <div className="font-medium">{t.name || 'Tier'}</div>
-                    <div className="text-sm text-emerald-600">{t.price ? `$${t.price}` : 'Free / not set'}</div>
-                    <div className="mt-3">
-                      <button className="px-3 py-2 rounded bg-emerald-600 text-white">Book Ticket</button>
-                    </div>
-                  </div>
-                ))}
+          {/* Card: Organizer */}
+          <section className="rounded-2xl border border-emerald-900/10 bg-white/95 dark:bg-neutral-900/70 backdrop-blur shadow-sm">
+            <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <h2 className="text-lg font-semibold mb-2">Organizer</h2>
+                <input
+                  value={organizer}
+                  onChange={(e) => setOrganizer(e.target.value)}
+                  placeholder="Organizer name"
+                  className="w-full px-3 py-2.5 rounded-xl border border-gray-200 dark:border-neutral-700 bg-white/95 dark:bg-neutral-900/70"
+                />
+              </div>
+              <div>
+                <h2 className="text-lg font-semibold mb-2">Contact</h2>
+                <input
+                  value={contact}
+                  onChange={(e) => setContact(e.target.value)}
+                  placeholder="Email or phone"
+                  className="w-full px-3 py-2.5 rounded-xl border border-gray-200 dark:border-neutral-700 bg-white/95 dark:bg-neutral-900/70"
+                />
               </div>
             </div>
+          </section>
 
-            <div className="mb-6 flex gap-3">
-              <button className="px-4 py-2 rounded bg-emerald-600 text-white">Share on Facebook</button>
-              <button className="px-4 py-2 rounded bg-emerald-600 text-white">Share on Twitter</button>
-            </div>
-
-            <div>
-              <h3 className="font-semibold mb-2">Reviews</h3>
-              {reviews.length === 0 ? (
-                <div className="text-sm text-emerald-600 mb-3">No reviews yet.</div>
-              ) : (
-                <ul className="space-y-3 mb-3">
-                  {reviews.map((r, i) => (
-                    <li key={i} className="p-3 border rounded">
-                      <div className="font-medium">{r.name} • {r.rating}/5</div>
-                      <div className="text-sm mt-1">{r.text}</div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-
-              <form onSubmit={submitReview} className="mt-3 space-y-2">
-                <input className="w-full px-3 py-2 rounded border" placeholder="Your name" value={newReview.name} onChange={(e) => setNewReview({ ...newReview, name: e.target.value })} />
-                <select value={newReview.rating} onChange={(e) => setNewReview({ ...newReview, rating: Number(e.target.value) })} className="px-3 py-2 rounded border">
-                  {[5,4,3,2,1].map(n => <option key={n} value={n}>{n}</option>)}
-                </select>
-                <textarea className="w-full px-3 py-2 rounded border" placeholder="Review" value={newReview.text} onChange={(e) => setNewReview({ ...newReview, text: e.target.value })} />
-                <div className="flex gap-2">
-                  <button type="submit" className="px-3 py-2 bg-emerald-600 text-white rounded">Submit review</button>
-                </div>
-              </form>
-            </div>
+          {/* Actions */}
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              disabled={!canPublish}
+              className={`px-5 py-2.5 rounded-xl font-semibold text-white shadow ${
+                canPublish
+                  ? "bg-gradient-to-r from-emerald-600 to-green-700 hover:opacity-95"
+                  : "bg-emerald-600/40 cursor-not-allowed"
+              }`}
+            >
+              Publish event
+            </button>
+            <button
+              type="button"
+              className="px-5 py-2.5 rounded-xl border border-emerald-900/20 hover:border-emerald-500/60"
+            >
+              Save draft
+            </button>
           </div>
-        )}
+        </form>
+
+        {/* Right: Live Preview & Map */}
+        <aside className="space-y-6 lg:sticky lg:top-24 h-fit">
+          <section className="rounded-2xl overflow-hidden border border-emerald-900/10 bg-white/95 dark:bg-neutral-900/70 backdrop-blur shadow-sm">
+            {/* Banner */}
+            <div className="relative h-40 bg-emerald-50/40">
+              {bannerPreview || bannerUrl ? (
+                <Image src={bannerPreview ?? bannerUrl} alt="banner" fill className="object-cover" unoptimized />
+              ) : (
+                <div className="h-full w-full flex items-center justify-center text-emerald-700/60 text-sm">No banner</div>
+              )}
+            </div>
+
+            <div className="p-4 space-y-2">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <div className="text-lg font-semibold leading-tight">
+                    {title || "Untitled event"}
+                  </div>
+                  <div className="text-sm text-emerald-700/90">
+                    {date || "YYYY-MM-DD"} {time && `• ${time}`} {venue && `• ${venue}`}
+                  </div>
+                </div>
+                {category && (
+                  <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-100 text-emerald-800">
+                    {category}
+                  </span>
+                )}
+              </div>
+
+              <div className="flex gap-2 pt-2">
+                <button className="flex-1 px-3 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold">Book Ticket</button>
+                <button className="px-3 py-2 rounded-lg border text-sm">Share</button>
+              </div>
+            </div>
+          </section>
+
+          <section className="rounded-2xl border border-emerald-900/10 bg-white/95 dark:bg-neutral-900/70 backdrop-blur shadow-sm">
+            <div className="p-4">
+              <h4 className="font-semibold mb-2">Location Map</h4>
+              {mapSrc ? (
+                <div className="w-full h-48 overflow-hidden rounded-lg border border-emerald-900/10">
+                  <iframe title="map" src={mapSrc} className="w-full h-48 border-0" />
+                </div>
+              ) : (
+                <div className="h-48 flex items-center justify-center text-sm text-emerald-700/80">Enter a venue to preview map</div>
+              )}
+            </div>
+          </section>
+
+          <section className="rounded-2xl border border-emerald-900/10 bg-white/95 dark:bg-neutral-900/70 backdrop-blur shadow-sm">
+            <div className="p-4">
+              <h4 className="font-semibold mb-2">Summary</h4>
+              <ul className="text-sm space-y-1 text-emerald-800/90 dark:text-emerald-100/90">
+                <li>
+                  <span className="font-medium">Title:</span> {title || "—"}
+                </li>
+                <li>
+                  <span className="font-medium">Category:</span> {category || "—"}
+                </li>
+                <li>
+                  <span className="font-medium">Date:</span> {date || "—"}
+                </li>
+                <li>
+                  <span className="font-medium">Time:</span> {time || "—"}
+                </li>
+                <li>
+                  <span className="font-medium">Venue:</span> {venue || "—"}
+                </li>
+                <li>
+                  <span className="font-medium">Organizer:</span> {organizer || "—"}
+                </li>
+                <li>
+                  <span className="font-medium">Contact:</span> {contact || "—"}
+                </li>
+                <li>
+                  <span className="font-medium">Tiers:</span> {tiers.length}
+                </li>
+                {capacity && (
+                  <li>
+                    <span className="font-medium">Capacity:</span> {capacity}
+                  </li>
+                )}
+              </ul>
+            </div>
+          </section>
+        </aside>
       </div>
     </div>
   );

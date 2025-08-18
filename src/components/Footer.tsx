@@ -37,7 +37,7 @@ export default function Footer() {
       </div>
 
       <div className="border-t border-emerald-800/60">
-        <div className="max-w-6xl mx-auto px-6 py-4 text-sm text-emerald-100/80">© {new Date().getFullYear()} EventAst — All rights reserved.</div>
+        <div className="max-w-6xl mx-auto px-6 py-4 text-sm text-emerald-100/80">© {new Date().getFullYear()} EventAST — All rights reserved.</div>
       </div>
     </footer>
   );

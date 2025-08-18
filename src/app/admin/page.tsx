@@ -1,0 +1,564 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { InsightsRounded, GroupRounded, LocalOfferRounded, GavelRounded, ChatRounded } from "@mui/icons-material";
+
+// Types
+
+type UserRole = "organizer" | "attendee" | "admin";
+
+type User = {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  role: UserRole;
+  status: "active" | "blocked";
+};
+
+type Category = {
+  id: string;
+  name: string;
+};
+
+type Dispute = {
+  id: string;
+  userId: string;
+  orderId: string;
+  reason: string;
+  amount: number;
+  status: "open" | "pending" | "resolved" | "refunded";
+  createdAt: string;
+};
+
+// Mock Data
+
+const initialUsers: User[] = [
+  { id: "u1", name: "Alice Johnson", email: "alice@google.com", phone: "+155555501", role: "organizer", status: "active" },
+  { id: "u2", name: "Bob Smith", email: "bob@yahoo.com", phone: "+155555502", role: "attendee", status: "active" },
+  { id: "u3", name: "Carol Davis", email: "carol@microsoft.com", phone: "+155555503", role: "organizer", status: "blocked" },
+  { id: "u4", name: "David Kim", email: "david@google.com", phone: "+155555504", role: "attendee", status: "active" },
+];
+
+const initialCategories: Category[] = [
+  { id: "c1", name: "Music" },
+  { id: "c2", name: "Business" },
+  { id: "c3", name: "Technology" },
+  { id: "c4", name: "Sports" },
+  { id: "c5", name: "Religious" },
+  { id: "c6", name: "Online" },
+];
+
+const initialDisputes: Dispute[] = [
+  { id: "d1", userId: "u2", orderId: "o1001", reason: "Event cancelled", amount: 89, status: "open", createdAt: new Date(Date.now() - 86400000 * 2).toISOString() },
+  { id: "d2", userId: "u1", orderId: "o1002", reason: "Duplicate charge", amount: 149, status: "pending", createdAt: new Date(Date.now() - 86400000 * 5).toISOString() },
+  { id: "d3", userId: "u4", orderId: "o1003", reason: "Wrong ticket tier", amount: 25, status: "resolved", createdAt: new Date(Date.now() - 86400000 * 8).toISOString() },
+];
+
+// Simple utils
+
+function uid(prefix = "id") {
+  return `${prefix}_${Math.random().toString(36).slice(2, 9)}`;
+}
+
+function formatCurrency(n: number) {
+  return n.toLocaleString(undefined, { style: "currency", currency: "USD" });
+}
+
+// Lightweight Charts (SVG)
+
+function LineChart({ data, width = 520, height = 160, color = "#10b981" }: { data: number[]; width?: number; height?: number; color?: string }) {
+  const max = Math.max(...data, 1);
+  const stepX = width / Math.max(data.length - 1, 1);
+  const points = data
+    .map((v, i) => {
+      const x = i * stepX;
+      const y = height - (v / max) * height;
+      return `${x},${y}`;
+    })
+    .join(" ");
+
+  return (
+    <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-40">
+      <polyline fill="none" stroke={color} strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" points={points} />
+    </svg>
+  );
+}
+
+function BarChart({ data, labels, height = 180 }: { data: number[]; labels: string[]; height?: number }) {
+  const max = Math.max(...data, 1);
+  return (
+    <div className="flex items-end gap-3 h-48">
+      {data.map((v, i) => (
+        <div key={i} className="flex-1 flex flex-col items-center">
+          <div className="w-full bg-emerald-100/60 rounded-t-lg" style={{ height: `${(v / max) * height}px` }} />
+          <div className="mt-2 text-xs text-emerald-700/80 text-center line-clamp-1">{labels[i]}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function PieChart({ slices }: { slices: { label: string; value: number; color: string }[] }) {
+  const total = slices.reduce((s, x) => s + x.value, 0) || 1;
+  let acc = 0;
+  const radius = 60;
+  const cx = 80;
+  const cy = 80;
+  function arcPath(startAngle: number, endAngle: number) {
+    const sx = cx + radius * Math.cos(startAngle);
+    const sy = cy + radius * Math.sin(startAngle);
+    const ex = cx + radius * Math.cos(endAngle);
+    const ey = cy + radius * Math.sin(endAngle);
+    const largeArc = endAngle - startAngle > Math.PI ? 1 : 0;
+    return `M ${cx} ${cy} L ${sx} ${sy} A ${radius} ${radius} 0 ${largeArc} 1 ${ex} ${ey} Z`;
+  }
+  return (
+    <div className="flex items-center gap-4">
+      <svg viewBox="0 0 160 160" className="w-40 h-40">
+        {slices.map((s, i) => {
+          const start = (acc / total) * Math.PI * 2 - Math.PI / 2;
+          acc += s.value;
+          const end = (acc / total) * Math.PI * 2 - Math.PI / 2;
+          return <path key={i} d={arcPath(start, end)} fill={s.color} className="stroke-white" />;
+        })}
+      </svg>
+      <div className="space-y-2">
+        {slices.map((s) => (
+          <div key={s.label} className="flex items-center gap-2 text-sm">
+            <span className="inline-block w-3 h-3 rounded-sm" style={{ background: s.color }} />
+            <span className="text-emerald-900/90 dark:text-emerald-100">{s.label}</span>
+            <span className="text-emerald-700/80">{Math.round((s.value / total) * 100)}%</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// Auth utilities (Super Admin)
+
+export default function AdminPage() {
+  // Auth state (client-side only for demo)
+  const [authed, setAuthed] = useState(false);
+  const [adminEmail, setAdminEmail] = useState("");
+  const [adminPhone, setAdminPhone] = useState("");
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const token = localStorage.getItem("superAdminToken");
+    const email = localStorage.getItem("superAdminEmail") || "";
+    const phone = localStorage.getItem("superAdminPhone") || "";
+    if (token) {
+      setAuthed(true);
+      setAdminEmail(email);
+      setAdminPhone(phone);
+    }
+  }, []);
+
+  function handleSignup(e: React.FormEvent) {
+    e.preventDefault();
+    setAuthError(null);
+    const form = e.target as HTMLFormElement;
+    const email = (form as any).email?.value?.trim() || "";
+    const phone = (form as any).phone?.value?.trim() || "";
+    if (!email) {
+      setAuthError("Email is required.");
+      return;
+    }
+    localStorage.setItem("superAdminToken", uid("adm"));
+    localStorage.setItem("superAdminEmail", email);
+    localStorage.setItem("superAdminPhone", phone);
+    setAdminEmail(email);
+    setAdminPhone(phone);
+    setAuthed(true);
+  }
+
+  function signOut() {
+    localStorage.removeItem("superAdminToken");
+    localStorage.removeItem("superAdminEmail");
+    localStorage.removeItem("superAdminPhone");
+    setAuthed(false);
+  }
+
+  // Admin data state
+  const [tab, setTab] = useState<"users" | "categories" | "disputes" | "analytics" | "support">("analytics");
+
+  const [users, setUsers] = useState<User[]>(initialUsers);
+  const [categoryList, setCategoryList] = useState<Category[]>(initialCategories);
+  const [disputes, setDisputes] = useState<Dispute[]>(initialDisputes);
+
+  // Derived analytics
+  const revenueByCategory = useMemo(
+    () => [
+      { label: "Music", value: 12800, color: "#10b981" },
+      { label: "Tech", value: 8300, color: "#34d399" },
+      { label: "Sports", value: 5600, color: "#059669" },
+      { label: "Business", value: 4200, color: "#047857" },
+    ],
+    []
+  );
+  const totalRevenue = revenueByCategory.reduce((s, x) => s + x.value, 0);
+  const weeklyTraffic = [1200, 1450, 990, 1600, 2000, 1840, 2300, 2500, 2100, 2700, 3000, 2900];
+  const bookingsByCategory = [320, 210, 165, 120, 95, 75];
+
+  // Handlers
+
+  function toggleBlockUser(uidStr: string) {
+    setUsers((prev) => prev.map((u) => (u.id === uidStr ? { ...u, status: u.status === "active" ? "blocked" : "active" } : u)));
+  }
+  function promoteDemote(uidStr: string) {
+    setUsers((prev) =>
+      prev.map((u) =>
+        u.id === uidStr
+          ? { ...u, role: u.role === "organizer" ? "admin" : u.role === "admin" ? "organizer" : u.role }
+          : u
+      )
+    );
+  }
+  function deleteUser(uidStr: string) {
+    setUsers((prev) => prev.filter((u) => u.id !== uidStr));
+  }
+
+  function addCategory(name: string) {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    setCategoryList((prev) => [...prev, { id: uid("cat"), name: trimmed }]);
+  }
+  function renameCategory(id: string, name: string) {
+    setCategoryList((prev) => prev.map((c) => (c.id === id ? { ...c, name } : c)));
+  }
+  function removeCategory(id: string) {
+    setCategoryList((prev) => prev.filter((c) => c.id !== id));
+  }
+
+  function setDisputeStatus(id: string, status: Dispute["status"]) {
+    setDisputes((prev) => prev.map((d) => (d.id === id ? { ...d, status } : d)));
+  }
+
+  // UI building blocks
+
+  function Header() {
+    return (
+      <header className="bg-gradient-to-b from-emerald-700 to-emerald-600 text-white">
+        <div className="max-w-7xl mx-auto px-6 py-6 flex items-center justify-between">
+          <div>
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">Admin Panel</h1>
+            <p className="opacity-90 text-sm">Super Admin: {adminEmail} • {adminPhone}</p>
+          </div>
+          <button onClick={signOut} className="px-4 py-2 rounded-lg bg-white text-emerald-700 font-semibold shadow hover:opacity-95">Sign out</button>
+        </div>
+      </header>
+    );
+  }
+
+  function Tabs() {
+    const tabs: { key: typeof tab; label: string; icon: JSX.Element }[] = [
+      { key: "analytics", label: "Analytics", icon: <InsightsRounded fontSize="small" /> },
+      { key: "users", label: "Users", icon: <GroupRounded fontSize="small" /> },
+      { key: "categories", label: "Categories", icon: <LocalOfferRounded fontSize="small" /> },
+      { key: "disputes", label: "Disputes & Refunds", icon: <GavelRounded fontSize="small" /> },
+      { key: "support", label: "Support & Engagement", icon: <ChatRounded fontSize="small" /> },
+    ];
+    return (
+      <nav className="bg-white/90 dark:bg-neutral-900/70 backdrop-blur border-b border-emerald-900/10">
+        <div className="max-w-7xl mx-auto px-6">
+          <div className="flex gap-4 overflow-x-auto">
+            {tabs.map((t) => (
+              <button
+                key={t.key}
+                onClick={() => setTab(t.key)}
+                className={`py-3 px-3 border-b-2 font-medium text-sm whitespace-nowrap transition-colors ${
+                  tab === t.key ? "border-emerald-500 text-emerald-700" : "border-transparent text-emerald-700/80 hover:text-emerald-800 hover:border-emerald-300"
+                }`}
+              >
+                <span className="mr-1">{t.icon}</span>
+                {t.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </nav>
+    );
+  }
+
+  function AnalyticsTab() {
+    return (
+      <div className="max-w-7xl mx-auto px-6 py-8 space-y-8">
+        {/* KPI Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="rounded-xl p-5 bg-white shadow border border-emerald-900/10">
+            <div className="text-sm text-emerald-700/80">Total Bookings</div>
+            <div className="text-2xl font-bold mt-1">8,420</div>
+            <div className="text-xs text-emerald-700/70 mt-1">+12% vs last month</div>
+          </div>
+          <div className="rounded-xl p-5 bg-white shadow border border-emerald-900/10">
+            <div className="text-sm text-emerald-700/80">Revenue</div>
+            <div className="text-2xl font-bold mt-1">{formatCurrency(totalRevenue)}</div>
+            <div className="text-xs text-emerald-700/70 mt-1">+7% vs last month</div>
+          </div>
+          <div className="rounded-xl p-5 bg-white shadow border border-emerald-900/10">
+            <div className="text-sm text-emerald-700/80">Traffic</div>
+            <div className="text-2xl font-bold mt-1">54,200</div>
+            <div className="text-xs text-emerald-700/70 mt-1">+5% vs last month</div>
+          </div>
+          <div className="rounded-xl p-5 bg-white shadow border border-emerald-900/10">
+            <div className="text-sm text-emerald-700/80">Refund Rate</div>
+            <div className="text-2xl font-bold mt-1">1.8%</div>
+            <div className="text-xs text-emerald-700/70 mt-1">-0.2% vs last month</div>
+          </div>
+        </div>
+
+        {/* Charts */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="rounded-2xl p-6 bg-white shadow border border-emerald-900/10">
+            <div className="flex items-center justify-between">
+              <h3 className="font-semibold">Traffic (weekly)</h3>
+              <span className="text-sm text-emerald-700/80">visits</span>
+            </div>
+            <LineChart data={weeklyTraffic} />
+          </div>
+          <div className="rounded-2xl p-6 bg-white shadow border border-emerald-900/10">
+            <h3 className="font-semibold mb-3">Bookings by category</h3>
+            <BarChart data={bookingsByCategory} labels={["Music", "Tech", "Sports", "Business", "Religious", "Online"]} />
+          </div>
+          <div className="rounded-2xl p-6 bg-white shadow border border-emerald-900/10 lg:col-span-2">
+            <h3 className="font-semibold mb-4">Revenue split</h3>
+            <PieChart slices={revenueByCategory} />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  function UsersTab() {
+    const [q, setQ] = useState("");
+    const filtered = users.filter((u) => (u.name + u.email + u.role).toLowerCase().includes(q.toLowerCase()));
+    return (
+      <div className="max-w-7xl mx-auto px-6 py-8 space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h3 className="text-xl font-semibold">Manage Users</h3>
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search users" className="px-3 py-2.5 rounded-xl border border-emerald-900/20" />
+        </div>
+        <div className="overflow-auto rounded-xl border border-emerald-900/10 bg-white shadow">
+          <table className="min-w-full text-sm">
+            <thead className="bg-emerald-50/60">
+              <tr className="text-left">
+                <th className="px-4 py-3">Name</th>
+                <th className="px-4 py-3">Email</th>
+                <th className="px-4 py-3">Phone</th>
+                <th className="px-4 py-3">Role</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((u) => (
+                <tr key={u.id} className="border-t border-emerald-900/10">
+                  <td className="px-4 py-3 font-medium">{u.name}</td>
+                  <td className="px-4 py-3">{u.email}</td>
+                  <td className="px-4 py-3">{u.phone}</td>
+                  <td className="px-4 py-3">
+                    <span className="px-2 py-1 rounded-full text-xs bg-emerald-100 text-emerald-800">{u.role}</span>
+                  </td>
+                  <td className="px-4 py-3">
+                    <span className={`px-2 py-1 rounded-full text-xs ${u.status === "active" ? "bg-green-100 text-green-800" : "bg-red-100 text-red-800"}`}>{u.status}</span>
+                  </td>
+                  <td className="px-4 py-3 space-x-2 whitespace-nowrap">
+                    <button onClick={() => promoteDemote(u.id)} className="px-3 py-1.5 rounded-lg border border-emerald-900/20 hover:border-emerald-500/60">{u.role === "admin" ? "Demote" : "Promote"}</button>
+                    <button onClick={() => toggleBlockUser(u.id)} className={`px-3 py-1.5 rounded-lg ${u.status === "active" ? "bg-red-50 text-red-700 border border-red-200 hover:bg-red-100" : "bg-green-50 text-green-700 border border-green-200 hover:bg-green-100"}`}>{u.status === "active" ? "Block" : "Unblock"}</button>
+                    <button onClick={() => deleteUser(u.id)} className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white hover:opacity-95">Delete</button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    );
+  }
+
+  function CategoriesTab() {
+    const [newCat, setNewCat] = useState("");
+    return (
+      <div className="max-w-7xl mx-auto px-6 py-8 space-y-6">
+        <h3 className="text-xl font-semibold">Manage Categories</h3>
+        <div className="flex items-center gap-3">
+          <input value={newCat} onChange={(e) => setNewCat(e.target.value)} placeholder="New category" className="px-3 py-2.5 rounded-xl border border-emerald-900/20" />
+          <button onClick={() => { addCategory(newCat); setNewCat(""); }} className="px-4 py-2 rounded-lg bg-emerald-600 text-white font-semibold hover:opacity-95">Add</button>
+        </div>
+        <div className="flex flex-wrap gap-3">
+          {categoryList.map((c) => (
+            <div key={c.id} className="flex items-center gap-2 px-3 py-2 rounded-xl border border-emerald-900/20 bg-white shadow-sm">
+              <input value={c.name} onChange={(e) => renameCategory(c.id, e.target.value)} className="px-2 py-1 rounded border border-transparent focus:border-emerald-400" />
+              <button onClick={() => removeCategory(c.id)} className="text-red-600 text-sm">Remove</button>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  function DisputesTab() {
+    const [filter, setFilter] = useState<Dispute["status"] | "all">("all");
+    const filtered = disputes.filter((d) => (filter === "all" ? true : d.status === filter));
+    return (
+      <div className="max-w-7xl mx-auto px-6 py-8 space-y-6">
+        <div className="flex items-center justify-between">
+          <h3 className="text-xl font-semibold">Disputes & Refunds</h3>
+          <select value={filter} onChange={(e) => setFilter(e.target.value as any)} className="px-3 py-2.5 rounded-xl border border-emerald-900/20">
+            <option value="all">All</option>
+            <option value="open">Open</option>
+            <option value="pending">Pending</option>
+            <option value="resolved">Resolved</option>
+            <option value="refunded">Refunded</option>
+          </select>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {filtered.map((d) => (
+            <div key={d.id} className="rounded-2xl p-5 bg-white shadow border border-emerald-900/10 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="font-semibold">Order {d.orderId}</div>
+                <span className={`px-2 py-1 rounded-full text-xs ${
+                  d.status === "open" ? "bg-red-100 text-red-800" : d.status === "pending" ? "bg-yellow-100 text-yellow-800" : d.status === "resolved" ? "bg-green-100 text-green-800" : "bg-blue-100 text-blue-800"
+                }`}>{d.status}</span>
+              </div>
+              <div className="text-sm text-emerald-700/90">Reason: {d.reason}</div>
+              <div className="text-sm">Amount: {formatCurrency(d.amount)}</div>
+              <div className="text-xs text-emerald-700/70">Opened: {new Date(d.createdAt).toLocaleString()}</div>
+              <div className="flex gap-2 pt-2">
+                <button onClick={() => setDisputeStatus(d.id, "pending")} className="px-3 py-2 rounded-lg border border-emerald-900/20 hover:border-emerald-500/60">Mark pending</button>
+                <button onClick={() => setDisputeStatus(d.id, "resolved")} className="px-3 py-2 rounded-lg bg-emerald-600 text-white hover:opacity-95">Resolve</button>
+                <button onClick={() => setDisputeStatus(d.id, "refunded")} className="px-3 py-2 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100">Refund</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  function SupportTab() {
+    const [tickets, setTickets] = useState(
+      [
+        { id: uid("tkt"), name: "Jane", email: "jane@example.com", subject: "Cannot download ticket", status: "open" },
+        { id: uid("tkt"), name: "Mike", email: "mike@example.com", subject: "Refund request", status: "open" },
+      ] as { id: string; name: string; email: string; subject: string; status: "open" | "closed" }[]
+    );
+    const [announcement, setAnnouncement] = useState({ title: "", message: "" });
+    const [sentCount, setSentCount] = useState(0);
+
+    function closeTicket(id: string) {
+      setTickets((prev) => prev.map((t) => (t.id === id ? { ...t, status: "closed" } : t)));
+    }
+
+    function sendAnnouncement() {
+      if (!announcement.title.trim() || !announcement.message.trim()) return;
+      setSentCount((n) => n + 1);
+      setAnnouncement({ title: "", message: "" });
+    }
+
+    return (
+      <div className="max-w-7xl mx-auto px-6 py-8 space-y-8">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="rounded-2xl p-6 bg-white shadow border border-emerald-900/10">
+            <h3 className="font-semibold mb-3">Support Tickets</h3>
+            <div className="space-y-3">
+              {tickets.map((t) => (
+                <div key={t.id} className="rounded-xl border border-emerald-900/10 p-4 bg-emerald-50/40 flex items-start justify-between gap-4">
+                  <div>
+                    <div className="font-medium">{t.subject}</div>
+                    <div className="text-sm text-emerald-700/90">{t.name} • {t.email}</div>
+                    <div className="text-xs mt-1">
+                      Status: <span className={`px-2 py-1 rounded-full text-xs ${t.status === "open" ? "bg-yellow-100 text-yellow-800" : "bg-green-100 text-green-800"}`}>{t.status}</span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {t.status === "open" && (
+                      <button onClick={() => closeTicket(t.id)} className="px-3 py-2 rounded-lg bg-emerald-600 text-white text-sm">Close</button>
+                    )}
+                    <button className="px-3 py-2 rounded-lg border text-sm">Reply</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="rounded-2xl p-6 bg-white shadow border border-emerald-900/10 space-y-3">
+            <h3 className="font-semibold">Announcements</h3>
+            <input value={announcement.title} onChange={(e) => setAnnouncement((a) => ({ ...a, title: e.target.value }))} placeholder="Title" className="w-full px-3 py-2.5 rounded-xl border border-emerald-900/20" />
+            <textarea value={announcement.message} onChange={(e) => setAnnouncement((a) => ({ ...a, message: e.target.value }))} placeholder="Message" className="w-full px-3 py-2.5 rounded-xl border border-emerald-900/20 h-28" />
+            <div className="flex items-center gap-3">
+              <button onClick={sendAnnouncement} className="px-4 py-2 rounded-lg bg-emerald-600 text-white font-semibold">Send to platform</button>
+              <div className="text-sm text-emerald-700/80">Sent: {sentCount}</div>
+            </div>
+            <div className="pt-2 border-t border-emerald-900/10 text-sm text-emerald-700/80">
+              Use for newsletters, maintenance notices, and promotional campaigns.
+            </div>
+          </div>
+        </div>
+
+        <div className="rounded-2xl p-6 bg-white shadow border border-emerald-900/10">
+          <h3 className="font-semibold mb-3">Engagement Tools</h3>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="rounded-xl p-4 border border-emerald-900/10 bg-emerald-50/50">
+              <div className="font-medium">Email Campaign</div>
+              <div className="text-sm text-emerald-700/80">Target organizers and attendees</div>
+              <button className="mt-3 px-3 py-2 rounded-lg bg-emerald-600 text-white text-sm">Compose</button>
+            </div>
+            <div className="rounded-xl p-4 border border-emerald-900/10 bg-emerald-50/50">
+              <div className="font-medium">Push Notifications</div>
+              <div className="text-sm text-emerald-700/80">Send updates to users</div>
+              <button className="mt-3 px-3 py-2 rounded-lg bg-emerald-600 text-white text-sm">Configure</button>
+            </div>
+            <div className="rounded-xl p-4 border border-emerald-900/10 bg-emerald-50/50">
+              <div className="font-medium">Feedback Surveys</div>
+              <div className="text-sm text-emerald-700/80">Collect event feedback</div>
+              <button className="mt-3 px-3 py-2 rounded-lg bg-emerald-600 text-white text-sm">Create</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!authed) {
+    return (
+      <div className="min-h-screen bg-[--background] text-[--foreground]">
+        <header className="bg-gradient-to-b from-emerald-700 to-emerald-600 text-white">
+          <div className="max-w-xl mx-auto px-6 py-12 text-center">
+            <h1 className="text-3xl font-extrabold">Super Admin Access</h1>
+            <p className="mt-2 opacity-90">Sign in to access the Admin Panel.</p>
+          </div>
+        </header>
+        <main className="max-w-xl mx-auto px-6 py-10">
+          <form onSubmit={handleSignup} className="rounded-2xl p-6 bg-white border border-emerald-900/10 shadow space-y-4">
+            <div>
+              <label className="block text-sm font-medium">Email</label>
+              <input name="email" type="email" placeholder="you@example.com" className="mt-1 w-full px-3 py-2.5 rounded-xl border border-emerald-900/20" required />
+            </div>
+            <div>
+              <label className="block text-sm font-medium">Phone number</label>
+              <input name="phone" type="tel" placeholder="+155555501 (optional)" className="mt-1 w-full px-3 py-2.5 rounded-xl border border-emerald-900/20" />
+            </div>
+            {authError && <div className="text-sm text-red-600">{authError}</div>}
+            <button type="submit" className="w-full px-4 py-2.5 rounded-xl bg-emerald-600 text-white font-semibold">Sign up / Sign in</button>
+          </form>
+        </main>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-[--background] text-[--foreground]">
+      <Header />
+      <Tabs />
+      {tab === "analytics" && <AnalyticsTab />}
+      {tab === "users" && <UsersTab />}
+      {tab === "categories" && <CategoriesTab />}
+      {tab === "disputes" && <DisputesTab />}
+      {tab === "support" && <SupportTab />}
+    </div>
+  );
+}

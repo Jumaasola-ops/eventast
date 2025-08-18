@@ -1,6 +1,7 @@
 "use client";
 import SearchBar from "./SearchBar";
 import Link from "next/link";
+import CreateNowButton from "./CreateNowButton";
 
 export default function Hero() {
   return (
@@ -11,7 +12,7 @@ export default function Hero() {
           <p className="mt-4 text-sm sm:text-base opacity-90">Book tickets for the most exciting conferences, concerts, and experiences</p>
 
           <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-4">
-            <Link href="/events/create" className="px-5 py-3 rounded-lg bg-white text-emerald-700 font-semibold">Create an Event</Link>
+            <CreateNowButton className="bg-white text-emerald-700" />
             <Link href="/book" className="px-5 py-3 rounded-lg bg-white/20 text-white font-semibold">Book Now</Link>
           </div>
 
