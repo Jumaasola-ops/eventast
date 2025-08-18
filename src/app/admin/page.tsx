@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { InsightsRounded, GroupRounded, LocalOfferRounded, GavelRounded, ChatRounded } from "@mui/icons-material";
+import type { ReactNode } from "react";
 
 // Types
 
@@ -254,7 +255,7 @@ export default function AdminPage() {
   }
 
   function Tabs() {
-    const tabs: { key: typeof tab; label: string; icon: JSX.Element }[] = [
+    const tabs: { key: typeof tab; label: string; icon: ReactNode }[] = [
       { key: "analytics", label: "Analytics", icon: <InsightsRounded fontSize="small" /> },
       { key: "users", label: "Users", icon: <GroupRounded fontSize="small" /> },
       { key: "categories", label: "Categories", icon: <LocalOfferRounded fontSize="small" /> },
