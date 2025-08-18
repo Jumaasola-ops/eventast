@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getEvent as getMemoryEvent, createBooking as createMemoryBooking } from '../../../lib/db';
 import { sendTicketEmail } from '../../../lib/email';
-import { supabase, supabaseAdmin, ensureBaseTables, ensurePerEventTables, getPg } from '../../../lib/supabase';
+import { supabase, ensureBaseTables, ensurePerEventTables, getPg } from '../../../lib/supabase';
 
 function uid(prefix = 'id') {
   return `${prefix}_${Math.random().toString(36).slice(2, 9)}`.toUpperCase();
@@ -58,7 +58,8 @@ export async function POST(req: NextRequest) {
       booking: { code: booking.code, tier: booking.tier, quantity: booking.quantity, total: booking.total },
     });
     return NextResponse.json({ booking }, { status: 201 });
-  } catch (e: any) {
-    return NextResponse.json({ error: e?.message || 'Failed to create booking' }, { status: 500 });
+  } catch (e: unknown) {
+    const message = e instanceof Error ? e.message : 'Failed to create booking';
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

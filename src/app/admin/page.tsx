@@ -160,8 +160,9 @@ export default function AdminPage() {
     e.preventDefault();
     setAuthError(null);
     const form = e.target as HTMLFormElement;
-    const email = (form as any).email?.value?.trim() || "";
-    const phone = (form as any).phone?.value?.trim() || "";
+    const fd = new FormData(form);
+    const email = String((fd.get("email") ?? "")).trim();
+    const phone = String((fd.get("phone") ?? "")).trim();
     if (!email) {
       setAuthError("Email is required.");
       return;
@@ -406,7 +407,7 @@ export default function AdminPage() {
       <div className="max-w-7xl mx-auto px-6 py-8 space-y-6">
         <div className="flex items-center justify-between">
           <h3 className="text-xl font-semibold">Disputes & Refunds</h3>
-          <select value={filter} onChange={(e) => setFilter(e.target.value as any)} className="px-3 py-2.5 rounded-xl border border-emerald-900/20">
+          <select value={filter} onChange={(e) => setFilter(e.target.value as Dispute["status"] | "all") } className="px-3 py-2.5 rounded-xl border border-emerald-900/20">
             <option value="all">All</option>
             <option value="open">Open</option>
             <option value="pending">Pending</option>

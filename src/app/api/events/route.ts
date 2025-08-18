@@ -10,8 +10,9 @@ export async function GET() {
       const { data, error } = await supabase.from('events').select('*').order('date', { ascending: true });
       if (error) throw error;
       return NextResponse.json({ events: data ?? [] });
-    } catch (e: any) {
-      return NextResponse.json({ error: e?.message || 'Failed to fetch events' }, { status: 500 });
+    } catch (e: unknown) {
+      const message = e instanceof Error ? e.message : 'Failed to fetch events';
+      return NextResponse.json({ error: message }, { status: 500 });
     }
   }
   const events = listMemoryEvents();
@@ -21,7 +22,8 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { title, date, time, venue, category, bannerUrl, description, organizer, contact, capacity, tickets } = body || {};
+    const { title, date, time, venue, category, bannerUrl, description, organizer, contact, capacity } = body || {} as Record<string, unknown>;
+    const tickets = Array.isArray((body as any).tickets) ? (body as any).tickets as { name: string; price: number | string }[] : [];
     if (!title || !date || !venue || !Array.isArray(tickets) || tickets.length === 0) {
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
     }
@@ -44,14 +46,15 @@ export async function POST(req: NextRequest) {
       };
       const { data, error } = await client.from('events').insert(payload).select('*').single();
       if (error) throw error;
-      const eventId = data.id as string;
+      const eventId = String((data as any).id);
       await ensurePerEventTables(eventId);
       return NextResponse.json({ event: data }, { status: 201 });
     }
 
     // Fallback: in-memory store if Supabase not configured
     return NextResponse.json({ error: 'Supabase not configured' }, { status: 500 });
-  } catch (e: any) {
-    return NextResponse.json({ error: e?.message || 'Failed to create event' }, { status: 500 });
+  } catch (e: unknown) {
+    const message = e instanceof Error ? e.message : 'Failed to create event';
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

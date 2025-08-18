@@ -40,16 +40,17 @@ function uid(prefix = "id") {
   return `${prefix}_${Math.random().toString(36).slice(2, 9)}`;
 }
 
-// Ensure global singleton store across hot reloads
-const g = globalThis as any;
-if (!g.__EVENT_AST_STORE__) {
-  g.__EVENT_AST_STORE__ = {
-    events: [] as Event[],
-    bookings: [] as Booking[],
-  };
+// Ensure global singleton store across hot reloads without using `any`
+declare global {
+  // eslint-disable-next-line no-var
+  var __EVENT_AST_STORE__: { events: Event[]; bookings: Booking[] } | undefined;
 }
 
-const store = g.__EVENT_AST_STORE__ as { events: Event[]; bookings: Booking[] };
+if (!globalThis.__EVENT_AST_STORE__) {
+  globalThis.__EVENT_AST_STORE__ = { events: [], bookings: [] };
+}
+
+const store = globalThis.__EVENT_AST_STORE__!;
 
 export function listEvents() {
   return store.events.slice().sort((a, b) => (a.date > b.date ? 1 : -1));
