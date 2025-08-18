@@ -37,7 +37,10 @@ export default function Footer() {
       </div>
 
       <div className="border-t border-emerald-800/60">
-        <div className="max-w-6xl mx-auto px-6 py-4 text-sm text-emerald-100/80">© {new Date().getFullYear()} EventAST — All rights reserved.</div>
+        <div className="max-w-6xl mx-auto px-6 py-6 text-sm text-emerald-100/90 text-center">
+          <div>© 2025 EventAST — All rights reserved.</div>
+          <div className="mt-1">Developed and Managed by AsolaSMART-Tech Inc</div>
+        </div>
       </div>
     </footer>
   );
