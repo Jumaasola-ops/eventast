@@ -21,10 +21,25 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
-    const { title, date, time, venue, category, bannerUrl, description, organizer, contact, capacity } = body || {} as Record<string, unknown>;
-    const tickets = Array.isArray((body as any).tickets) ? (body as any).tickets as { name: string; price: number | string }[] : [];
-    if (!title || !date || !venue || !Array.isArray(tickets) || tickets.length === 0) {
+    type TicketInput = { name: string; price: number | string };
+    type IncomingBody = {
+      title?: string;
+      date?: string;
+      time?: string;
+      venue?: string;
+      category?: string;
+      bannerUrl?: string;
+      description?: string;
+      organizer?: string;
+      contact?: string;
+      capacity?: number;
+      tickets?: TicketInput[];
+    };
+
+    const body = (await req.json()) as IncomingBody;
+    const { title, date, time, venue, category, bannerUrl, description, organizer, contact, capacity } = body || {};
+    const tickets: TicketInput[] = Array.isArray(body?.tickets) ? body.tickets! : [];
+    if (!title || !date || !venue || tickets.length === 0) {
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
     }
 
@@ -42,11 +57,11 @@ export async function POST(req: NextRequest) {
         organizer: organizer ?? null,
         contact: contact ?? null,
         capacity: capacity ?? null,
-        tickets: tickets.map((t: any) => ({ name: String(t.name), price: Number(t.price || 0) })),
+        tickets: tickets.map((t) => ({ name: String(t.name), price: Number(t.price ?? 0) })),
       };
       const { data, error } = await client.from('events').insert(payload).select('*').single();
       if (error) throw error;
-      const eventId = String((data as any).id);
+      const eventId = String((data as Record<string, unknown>).id as string);
       await ensurePerEventTables(eventId);
       return NextResponse.json({ event: data }, { status: 201 });
     }

@@ -42,7 +42,6 @@ function uid(prefix = "id") {
 
 // Ensure global singleton store across hot reloads without using `any`
 declare global {
-  // eslint-disable-next-line no-var
   var __EVENT_AST_STORE__: { events: Event[]; bookings: Booking[] } | undefined;
 }
 
