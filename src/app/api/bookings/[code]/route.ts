@@ -15,7 +15,17 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ code: 
       try {
         const idx = await pg.query('select * from bookings_index where code = $1 limit 1', [code]);
         if (idx.rowCount === 0) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-        const row = idx.rows[0] as any;
+        type Row = {
+          code: string;
+          event_id: string;
+          user_email: string;
+          user_name: string | null;
+          tier: string;
+          price: string | number;
+          quantity: number;
+          total: string | number;
+        };
+        const row = idx.rows[0] as Row;
         const { data: event, error } = await supabase.from('events').select('*').eq('id', row.event_id).single();
         if (error || !event) return NextResponse.json({ error: 'Event not found' }, { status: 404 });
         return NextResponse.json({ booking: {

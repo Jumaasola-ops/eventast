@@ -1,7 +1,7 @@
 import nodemailer from 'nodemailer';
 import QRCode from 'qrcode';
 
-const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM } = process.env as Record<string, string | undefined>;
+const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM, SITE_URL } = process.env as Record<string, string | undefined>;
 
 function hasSmtpEnv() {
   return Boolean(SMTP_HOST && SMTP_PORT && SMTP_USER && SMTP_PASS && SMTP_FROM);
@@ -25,8 +25,9 @@ export async function sendTicketEmail(params: {
 }) {
   const { to, event, booking } = params;
 
-  // Generate QR code PNG buffer. Payload contains booking code and event title.
-  const qrPayload = `EVENT:${event.title}|CODE:${booking.code}`;
+  // Build ticket URL when SITE_URL is configured, fallback to code payload
+  const ticketUrl = SITE_URL ? `${SITE_URL.replace(/\/$/, '')}/bookings/${encodeURIComponent(booking.code)}` : '';
+  const qrPayload = ticketUrl || `EVENT:${event.title}|CODE:${booking.code}`;
   const qrPng = await QRCode.toBuffer(qrPayload, { type: 'png', width: 512, errorCorrectionLevel: 'M' });
 
   const html = `
@@ -43,6 +44,7 @@ export async function sendTicketEmail(params: {
         <tr><td style="padding:4px 0;color:#065f46">Total</td><td>${booking.total.toFixed(2)}</td></tr>
       </table>
     </div>
+    ${ticketUrl ? `<p style="margin:12px 0 0;"><a href="${ticketUrl}" style="display:inline-block;background:#059669;color:#ffffff;padding:10px 14px;border-radius:8px;text-decoration:none;font-weight:600">View your ticket</a></p>` : ''}
     <p style="margin:12px 0 0;color:#6b7280">Present the ticket code or QR code at entry for verification.</p>
   </div>`;
 

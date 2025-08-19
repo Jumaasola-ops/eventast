@@ -1,7 +1,7 @@
 "use client";
 import SearchBar from "./SearchBar";
 import Link from "next/link";
-import CreateNowButton from "./CreateNowButton";
+// import CreateNowButton from "./CreateNowButton";
 
 export default function Hero() {
   return (
