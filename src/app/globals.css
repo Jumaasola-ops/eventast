@@ -9,14 +9,6 @@
 
 /* font variables are provided by the layout's font loader; keep CSS variables in :root */
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #05060a;
-    --foreground: #e6eef8;
-    --muted: #94a3b8;
-  }
-}
-
 * {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;

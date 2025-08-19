@@ -128,7 +128,7 @@ function PieChart({ slices }: { slices: { label: string; value: number; color: s
         {slices.map((s) => (
           <div key={s.label} className="flex items-center gap-2 text-sm">
             <span className="inline-block w-3 h-3 rounded-sm" style={{ background: s.color }} />
-            <span className="text-emerald-900/90 dark:text-emerald-100">{s.label}</span>
+            <span className="text-emerald-900/90">{s.label}</span>
             <span className="text-emerald-700/80">{Math.round((s.value / total) * 100)}%</span>
           </div>
         ))}
@@ -263,7 +263,7 @@ export default function AdminPage() {
       { key: "support", label: "Support & Engagement", icon: <ChatRounded fontSize="small" /> },
     ];
     return (
-      <nav className="bg-white/90 dark:bg-neutral-900/70 backdrop-blur border-b border-emerald-900/10">
+      <nav className="bg-white/90 backdrop-blur border-b border-emerald-900/10">
         <div className="max-w-7xl mx-auto px-6">
           <div className="flex gap-4 overflow-x-auto">
             {tabs.map((t) => (

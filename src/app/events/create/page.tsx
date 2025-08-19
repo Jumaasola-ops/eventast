@@ -26,24 +26,24 @@ function TicketTierEditor({
       {tiers.map((t, i) => (
         <div
           key={i}
-          className="flex flex-col sm:flex-row items-center gap-3 p-4 rounded-xl border border-emerald-900/10 bg-white/90 dark:bg-neutral-900/60 backdrop-blur shadow-sm"
+          className="flex flex-col sm:flex-row items-center gap-3 p-4 rounded-xl border border-emerald-900/10 bg-white/90 backdrop-blur shadow-sm"
         >
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full">
             <div>
-              <label className="text-xs font-medium text-emerald-800/80 dark:text-emerald-200">Tier name</label>
+              <label className="text-xs font-medium text-emerald-800/80">Tier name</label>
               <input
-                className="mt-1 w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-neutral-700 bg-white/95 dark:bg-neutral-900/70"
+                className="mt-1 w-full px-3 py-2 rounded-lg border border-gray-200 bg-white/95"
                 placeholder="e.g. General, VIP"
                 value={t.name}
                 onChange={(e) => update(i, "name", e.target.value)}
               />
             </div>
             <div>
-              <label className="text-xs font-medium text-emerald-800/80 dark:text-emerald-200">Price (USD)</label>
+              <label className="text-xs font-medium text-emerald-800/80">Price (USD)</label>
               <div className="mt-1 relative">
                 <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-emerald-700/80">$</span>
                 <input
-                  className="pl-7 w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-neutral-700 bg-white/95 dark:bg-neutral-900/70"
+                  className="pl-7 w-full px-3 py-2 rounded-lg border border-gray-200 bg-white/95"
                   placeholder="0.00"
                   type="number"
                   step="0.01"
@@ -223,7 +223,7 @@ export default function CreateEventPage() {
       {/* Saving indicator */}
       <div className="sticky top-0 z-20">
         <div className="mx-auto max-w-6xl px-6">
-          <div className="mt-3 inline-flex items-center gap-2 rounded-full border border-emerald-900/10 bg-white/90 dark:bg-neutral-900/70 backdrop-blur px-3 py-1 text-sm shadow-sm">
+          <div className="mt-3 inline-flex items-center gap-2 rounded-full border border-emerald-900/10 bg-white/90 backdrop-blur px-3 py-1 text-sm shadow-sm">
             {saving === "saving" ? (
               <>
                 <span className="inline-block h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
@@ -244,7 +244,7 @@ export default function CreateEventPage() {
         {/* Left: Form */}
         <form className="lg:col-span-2 space-y-8" onSubmit={(e) => e.preventDefault()}>
           {/* Card: Banner */}
-          <section className="rounded-2xl border border-emerald-900/10 bg-white/95 dark:bg-neutral-900/70 backdrop-blur shadow-sm">
+          <section className="rounded-2xl border border-emerald-900/10 bg-white/95 backdrop-blur shadow-sm">
             <div className="p-6">
               <h2 className="text-lg font-semibold">Event banner</h2>
               <p className="text-sm text-emerald-700/80 mt-1">Upload a high-quality banner. Recommended 1600×900.</p>
@@ -269,7 +269,7 @@ export default function CreateEventPage() {
                     className={[
                       "relative flex items-center justify-center w-full h-36 rounded-xl border-2 border-dashed cursor-pointer",
                       dragging ? "border-emerald-500 bg-emerald-50" : "border-emerald-900/20 hover:border-emerald-500/60",
-                      "bg-white/80 dark:bg-neutral-900/50",
+                      "bg-white/80",
                     ].join(" ")}
                   >
                     <input
@@ -322,7 +322,7 @@ export default function CreateEventPage() {
           </section>
 
           {/* Card: Basics */}
-          <section className="rounded-2xl border border-emerald-900/10 bg-white/95 dark:bg-neutral-900/70 backdrop-blur shadow-sm">
+          <section className="rounded-2xl border border-emerald-900/10 bg-white/95 backdrop-blur shadow-sm">
             <div className="p-6 space-y-5">
               <h2 className="text-lg font-semibold">Basics</h2>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -332,7 +332,7 @@ export default function CreateEventPage() {
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
                     placeholder="Event title"
-                    className="mt-1 w-full px-3 py-2.5 rounded-xl border border-gray-200 dark:border-neutral-700 bg-white/95 dark:bg-neutral-900/70"
+                    className="mt-1 w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-white/95"
                   />
                   {!title.trim() && (
                     <p className="mt-1 text-xs text-red-600">Title is required.</p>
@@ -344,7 +344,7 @@ export default function CreateEventPage() {
                   <select
                     value={category}
                     onChange={(e) => setCategory(e.target.value as Category)}
-                    className="mt-1 w-full px-3 py-2.5 rounded-xl border border-gray-200 dark:border-neutral-700 bg-white/95 dark:bg-neutral-900/70"
+                    className="mt-1 w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-white/95"
                   >
                     <option value="">Select category</option>
                     {CATEGORY_OPTIONS.map((c) => (
@@ -361,7 +361,7 @@ export default function CreateEventPage() {
                     type="date"
                     value={date}
                     onChange={(e) => setDate(e.target.value)}
-                    className="mt-1 w-full px-3 py-2.5 rounded-xl border border-gray-200 dark:border-neutral-700 bg-white/95 dark:bg-neutral-900/70"
+                    className="mt-1 w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-white/95"
                   />
                   {!date && <p className="mt-1 text-xs text-red-600">Date is required.</p>}
                 </div>
@@ -372,7 +372,7 @@ export default function CreateEventPage() {
                     type="time"
                     value={time}
                     onChange={(e) => setTime(e.target.value)}
-                    className="mt-1 w-full px-3 py-2.5 rounded-xl border border-gray-200 dark:border-neutral-700 bg-white/95 dark:bg-neutral-900/70"
+                    className="mt-1 w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-white/95"
                   />
                   {!time && <p className="mt-1 text-xs text-red-600">Time is required.</p>}
                 </div>
@@ -383,7 +383,7 @@ export default function CreateEventPage() {
                     value={venue}
                     onChange={(e) => setVenue(e.target.value)}
                     placeholder="Venue address"
-                    className="mt-1 w-full px-3 py-2.5 rounded-xl border border-gray-200 dark:border-neutral-700 bg-white/95 dark:bg-neutral-900/70"
+                    className="mt-1 w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-white/95"
                   />
                   {!venue.trim() && (
                     <p className="mt-1 text-xs text-red-600">Venue is required.</p>
@@ -398,7 +398,7 @@ export default function CreateEventPage() {
                     value={capacity}
                     onChange={(e) => setCapacity(e.target.value)}
                     placeholder="Optional"
-                    className="mt-1 w-full px-3 py-2.5 rounded-xl border border-gray-200 dark:border-neutral-700 bg-white/95 dark:bg-neutral-900/70"
+                    className="mt-1 w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-white/95"
                   />
                 </div>
 
@@ -418,7 +418,7 @@ export default function CreateEventPage() {
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
                     placeholder="Add schedule, highlights, or details"
-                    className="mt-1 w-full px-3 py-2.5 rounded-xl border border-gray-200 dark:border-neutral-700 bg-white/95 dark:bg-neutral-900/70 h-32"
+                    className="mt-1 w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-white/95 h-32"
                   />
                 </div>
               </div>
@@ -426,7 +426,7 @@ export default function CreateEventPage() {
           </section>
 
           {/* Card: Tickets */}
-          <section className="rounded-2xl border border-emerald-900/10 bg-white/95 dark:bg-neutral-900/70 backdrop-blur shadow-sm">
+          <section className="rounded-2xl border border-emerald-900/10 bg-white/95 backdrop-blur shadow-sm">
             <div className="p-6 space-y-4">
               <div className="flex items-center justify-between">
                 <h2 className="text-lg font-semibold">Ticket pricing</h2>
@@ -439,7 +439,7 @@ export default function CreateEventPage() {
           </section>
 
           {/* Card: Organizer */}
-          <section className="rounded-2xl border border-emerald-900/10 bg-white/95 dark:bg-neutral-900/70 backdrop-blur shadow-sm">
+          <section className="rounded-2xl border border-emerald-900/10 bg-white/95 backdrop-blur shadow-sm">
             <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <h2 className="text-lg font-semibold mb-2">Organizer</h2>
@@ -490,7 +490,7 @@ export default function CreateEventPage() {
 
         {/* Right: Live Preview & Map */}
         <aside className="space-y-6 lg:sticky lg:top-24 h-fit">
-          <section className="rounded-2xl overflow-hidden border border-emerald-900/10 bg-white/95 dark:bg-neutral-900/70 backdrop-blur shadow-sm">
+          <section className="rounded-2xl overflow-hidden border border-emerald-900/10 bg-white/95 backdrop-blur shadow-sm">
             {/* Banner */}
             <div className="relative h-40 bg-emerald-50/40">
               {bannerPreview || bannerUrl ? (
@@ -524,7 +524,7 @@ export default function CreateEventPage() {
             </div>
           </section>
 
-          <section className="rounded-2xl border border-emerald-900/10 bg-white/95 dark:bg-neutral-900/70 backdrop-blur shadow-sm">
+          <section className="rounded-2xl border border-emerald-900/10 bg-white/95 backdrop-blur shadow-sm">
             <div className="p-4">
               <h4 className="font-semibold mb-2">Location Map</h4>
               {mapSrc ? (
@@ -540,7 +540,7 @@ export default function CreateEventPage() {
           <section className="rounded-2xl border border-emerald-900/10 bg-white/95 dark:bg-neutral-900/70 backdrop-blur shadow-sm">
             <div className="p-4">
               <h4 className="font-semibold mb-2">Summary</h4>
-              <ul className="text-sm space-y-1 text-emerald-800/90 dark:text-emerald-100/90">
+              <ul className="text-sm space-y-1 text-emerald-800/90">
                 <li>
                   <span className="font-medium">Title:</span> {title || "—"}
                 </li>

@@ -163,7 +163,7 @@ export default function BookPage() {
       </section>
 
       {/* Filters */}
-      <section className="sticky top-0 z-10 bg-white/80 dark:bg-neutral-900/70 backdrop-blur supports-[backdrop-filter]:bg-white/60 border-b border-emerald-900/10">
+      <section className="sticky top-0 z-10 bg-white/80 backdrop-blur supports-[backdrop-filter]:bg-white/60 border-b border-emerald-900/10">
         <div className="max-w-7xl mx-auto px-6 py-4">
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
             <div className="col-span-2">
@@ -171,7 +171,7 @@ export default function BookPage() {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search by name, location..."
-                className="w-full px-4 py-2.5 rounded-xl border border-gray-200 dark:border-neutral-700 bg-white/90 dark:bg-neutral-900/80 placeholder:text-gray-500"
+                className="w-full px-4 py-2.5 rounded-xl border border-gray-200 bg-white/90 placeholder:text-gray-500"
               />
             </div>
 
@@ -179,7 +179,7 @@ export default function BookPage() {
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value as (typeof CATEGORIES)[number])}
-                className="w-full px-3 py-2.5 rounded-xl border border-gray-200 dark:border-neutral-700 bg-white/90 dark:bg-neutral-900/80"
+                className="w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-white/90"
               >
                 {CATEGORIES.map((c) => (
                   <option key={c} value={c}>
@@ -194,7 +194,7 @@ export default function BookPage() {
                 type="date"
                 value={afterDate}
                 onChange={(e) => setAfterDate(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl border border-gray-200 dark:border-neutral-700 bg-white/90 dark:bg-neutral-900/80"
+                className="w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-white/90"
               />
             </div>
 
@@ -202,7 +202,7 @@ export default function BookPage() {
               <select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as SortKey)}
-                className="w-full px-3 py-2.5 rounded-xl border border-gray-200 dark:border-neutral-700 bg-white/90 dark:bg-neutral-900/80"
+                className="w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-white/90"
               >
                 <option value="popular">Most popular</option>
                 <option value="date">Soonest date</option>
@@ -211,7 +211,7 @@ export default function BookPage() {
               </select>
             </div>
 
-            <label className="inline-flex items-center gap-2 px-3 py-2.5 rounded-xl border border-gray-200 dark:border-neutral-700 bg-white/90 dark:bg-neutral-900/80">
+            <label className="inline-flex items-center gap-2 px-3 py-2.5 rounded-xl border border-gray-200 bg-white/90">
               <input
                 type="checkbox"
                 checked={freeOnly}
@@ -252,7 +252,7 @@ export default function BookPage() {
               {filtered.map((ev) => (
                 <article
                   key={ev.id}
-                  className="group rounded-2xl overflow-hidden border border-emerald-900/10 bg-white dark:bg-neutral-900/80 shadow-sm hover:shadow-md transition-shadow"
+                  className="group rounded-2xl overflow-hidden border border-emerald-900/10 bg-white shadow-sm hover:shadow-md transition-shadow"
                 >
                   <div className="relative h-44 overflow-hidden">
                     <Image

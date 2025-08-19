@@ -151,7 +151,7 @@ export default function ScanPage() {
         <div className="rounded-2xl border border-emerald-900/10 bg-white shadow-sm p-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
             <div className="space-y-3">
-              <video ref={videoRef} className="w-full rounded-lg bg-black/60" muted playsInline />
+              <video ref={videoRef} className="w-full rounded-lg bg-emerald-900/10" muted playsInline />
               <div className="flex gap-3">
                 <SignedIn>
                   <button onClick={start} disabled={scanning} className={`px-4 py-2 rounded-lg text-white ${scanning ? "bg-emerald-600/50" : "bg-emerald-600 hover:opacity-95"}`}>{scanning ? "Scanning…" : "Start scanning"}</button>

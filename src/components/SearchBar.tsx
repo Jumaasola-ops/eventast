@@ -15,7 +15,7 @@ export default function SearchBar({ variant = "default" }: Props) {
   return (
     <form
       onSubmit={(e) => e.preventDefault()}
-      className={`w-full max-w-5xl ${isHero ? "bg-transparent" : "bg-white/95 dark:bg-neutral-900/70"} backdrop-blur-xl rounded-2xl shadow-lg p-4 sm:p-5 flex flex-col sm:flex-row gap-3 items-center`}
+      className={`w-full max-w-5xl ${isHero ? "bg-transparent" : "bg-white/95"} backdrop-blur-xl rounded-2xl shadow-lg p-4 sm:p-5 flex flex-col sm:flex-row gap-3 items-center`}
       aria-label="Event search form"
     >
       <label className="sr-only">Location</label>
@@ -23,7 +23,7 @@ export default function SearchBar({ variant = "default" }: Props) {
         value={location}
         onChange={(e) => setLocation(e.target.value)}
         placeholder="Location"
-        className={`flex-1 px-4 py-3 rounded-lg placeholder:opacity-70 ${isHero ? "bg-transparent border border-white/40 text-white placeholder:text-white/70" : "border border-gray-200 dark:border-neutral-700"}`}
+        className={`flex-1 px-4 py-3 rounded-lg placeholder:opacity-70 ${isHero ? "bg-transparent border border-white/40 text-white placeholder:text-white/70" : "border border-gray-200"}`}
         aria-label="Location"
       />
 
@@ -33,7 +33,7 @@ export default function SearchBar({ variant = "default" }: Props) {
         onChange={(e) => setDate(e.target.value)}
         placeholder="Date"
         type="date"
-        className={`w-44 px-4 py-3 rounded-lg ${isHero ? "bg-transparent border border-white/40 text-white" : "border border-gray-200 dark:border-neutral-700"}`}
+        className={`w-44 px-4 py-3 rounded-lg ${isHero ? "bg-transparent border border-white/40 text-white" : "border border-gray-200"}`}
         aria-label="Date"
       />
 
@@ -41,7 +41,7 @@ export default function SearchBar({ variant = "default" }: Props) {
       <select
         value={type}
         onChange={(e) => setType(e.target.value)}
-        className={`w-44 px-4 py-3 rounded-lg ${isHero ? "bg-transparent border border-white/40 text-white" : "border border-gray-200 dark:border-neutral-700"}`}
+        className={`w-44 px-4 py-3 rounded-lg ${isHero ? "bg-transparent border border-white/40 text-white" : "border border-gray-200"}`}
         aria-label="Event type"
       >
         <option value="">All types</option>
