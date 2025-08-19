@@ -33,9 +33,11 @@ export default function BookingConfirmationPage() {
     async function load() {
       try {
         const res = await fetch(`/api/bookings/${code}`);
-        const json = await res.json();
+        const isJson = res.headers.get('content-type')?.includes('application/json');
+        const json = isJson ? await res.json() : null;
         if (!res.ok) throw new Error(json?.error || 'Failed to load booking');
-        if (mounted) setData(json);
+        if (!isJson) throw new Error('Unexpected response from server');
+        if (mounted) setData(json as ApiResponse);
         const origin = typeof window !== 'undefined' ? window.location.origin : '';
         const ticketUrl = `${origin}/bookings/${encodeURIComponent(String(code))}`;
         const url = await QRCode.toDataURL(ticketUrl, { width: 256, margin: 1 });

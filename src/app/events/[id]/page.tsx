@@ -33,8 +33,10 @@ export default function EventDetailPage() {
     async function load() {
       try {
         const res = await fetch(`/api/events/${params.id}`);
-        const json = await res.json();
+        const isJson = res.headers.get('content-type')?.includes('application/json');
+        const json = isJson ? await res.json() : null;
         if (!res.ok) throw new Error(json?.error || "Failed to load event");
+        if (!isJson) throw new Error('Unexpected response from server');
         if (mounted) setEvent(json.event as ApiEvent);
       } catch (e: unknown) {
         const msg = e instanceof Error ? e.message : "Failed to load event";
