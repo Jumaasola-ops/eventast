@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
+import { SignedIn, SignedOut, SignInButton } from "@clerk/nextjs";
 
 // ---- Ticket Tier Editor ----------------------------------------------------
 function TicketTierEditor({
@@ -112,15 +113,7 @@ export default function CreateEventPage() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    // Require sign-up before creating events
-    try {
-      const raw = localStorage.getItem("eventast_user");
-      if (!raw) {
-        router.replace(`/auth/sign-up?next=${encodeURIComponent('/events/create')}`);
-      }
-    } catch {
-      // if storage not available, still render
-    }
+    // Clerk auth gating handled via UI; no local storage redirect
   }, [router]);
 
   // Derived values
@@ -201,6 +194,16 @@ export default function CreateEventPage() {
 
   return (
     <div className="min-h-screen bg-[--background] text-[--foreground]">
+      <SignedOut>
+        <div className="max-w-md mx-auto px-6 py-16 text-center space-y-4">
+          <h2 className="text-xl font-semibold">Sign in to create an event</h2>
+          <p className="text-sm text-emerald-800/80">You need an account to publish events.</p>
+          <SignInButton mode="modal" redirectUrl="/events/create">
+            <button className="px-5 py-2.5 rounded-xl bg-emerald-600 text-white font-semibold">Sign in</button>
+          </SignInButton>
+        </div>
+      </SignedOut>
+      <SignedIn>
       {/* Top Hero */}
       <header className="w-full bg-gradient-to-b from-emerald-700 to-emerald-600 text-white">
         <div className="max-w-6xl mx-auto px-6 py-10 sm:py-14">
@@ -572,6 +575,7 @@ export default function CreateEventPage() {
           </section>
         </aside>
       </div>
+      </SignedIn>
     </div>
   );
 }

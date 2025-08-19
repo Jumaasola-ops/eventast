@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { SignedIn, SignedOut, SignInButton } from "@clerk/nextjs";
 
 type Booking = {
   code: string;
@@ -152,7 +153,14 @@ export default function ScanPage() {
             <div className="space-y-3">
               <video ref={videoRef} className="w-full rounded-lg bg-black/60" muted playsInline />
               <div className="flex gap-3">
-                <button onClick={start} disabled={scanning} className={`px-4 py-2 rounded-lg text-white ${scanning ? "bg-emerald-600/50" : "bg-emerald-600 hover:opacity-95"}`}>{scanning ? "Scanning…" : "Start scanning"}</button>
+                <SignedIn>
+                  <button onClick={start} disabled={scanning} className={`px-4 py-2 rounded-lg text-white ${scanning ? "bg-emerald-600/50" : "bg-emerald-600 hover:opacity-95"}`}>{scanning ? "Scanning…" : "Start scanning"}</button>
+                </SignedIn>
+                <SignedOut>
+                  <SignInButton mode="modal" forceRedirectUrl="/scan">
+                    <button className="px-4 py-2 rounded-lg bg-emerald-600 text-white">Start scanning</button>
+                  </SignInButton>
+                </SignedOut>
                 <button onClick={() => { setScanning(false); stopStream(); }} className="px-4 py-2 rounded-lg border">Stop</button>
               </div>
               {error && <div className="text-sm text-red-600">{error}</div>}

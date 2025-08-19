@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Image from "next/image";
+import { SignedIn, SignedOut, SignInButton } from "@clerk/nextjs";
 
 type ApiEvent = {
   id: string;
@@ -141,7 +142,14 @@ export default function EventDetailPage() {
             </div>
           </div>
           <div className="mt-4 flex items-center gap-3">
-            <button onClick={book} disabled={submitting || !email || !tier} className={`px-4 py-2 rounded-lg text-white ${submitting ? 'bg-emerald-600/50' : 'bg-emerald-600 hover:opacity-95'}`}>{submitting ? 'Booking…' : 'Book Now'}</button>
+            <SignedIn>
+              <button onClick={book} disabled={submitting || !email || !tier} className={`px-4 py-2 rounded-lg text-white ${submitting ? 'bg-emerald-600/50' : 'bg-emerald-600 hover:opacity-95'}`}>{submitting ? 'Booking…' : 'Book Now'}</button>
+            </SignedIn>
+            <SignedOut>
+              <SignInButton mode="modal">
+                <button className="px-4 py-2 rounded-lg bg-emerald-600 text-white">Book Now</button>
+              </SignInButton>
+            </SignedOut>
             {submitError && <span className="text-sm text-red-600">{submitError}</span>}
           </div>
         </div>

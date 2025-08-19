@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { SignedIn, SignedOut, SignInButton } from "@clerk/nextjs";
 import { AddRounded, SearchRounded } from "@mui/icons-material";
 import Image from "next/image";
 
@@ -288,12 +289,19 @@ export default function BookPage() {
                         )}
                       </div>
 
-                      <Link
-                        href="/dashboard"
-                        className="px-4 py-2 rounded-lg bg-gradient-to-r from-emerald-600 to-green-700 text-white text-sm font-semibold shadow hover:opacity-95"
-                      >
-                        Book Now
-                      </Link>
+                      <SignedIn>
+                        <Link
+                          href={`/events/${ev.id}`}
+                          className="px-4 py-2 rounded-lg bg-gradient-to-r from-emerald-600 to-green-700 text-white text-sm font-semibold shadow hover:opacity-95"
+                        >
+                          Book Now
+                        </Link>
+                      </SignedIn>
+                      <SignedOut>
+                        <SignInButton mode="modal" redirectUrl={`/events/${ev.id}`}>
+                          <button className="px-4 py-2 rounded-lg bg-gradient-to-r from-emerald-600 to-green-700 text-white text-sm font-semibold shadow hover:opacity-95">Book Now</button>
+                        </SignInButton>
+                      </SignedOut>
                     </div>
                   </div>
                 </article>
