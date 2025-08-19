@@ -26,7 +26,9 @@ function useRevealOnScroll() {
   }, []);
 }
 
-function MovingTicket({ index }: { index: number }) {
+type TicketTier = "Regular" | "VIP" | "VVIP";
+
+function MovingTicket({ tier, index }: { tier: TicketTier; index: number }) {
   const cardRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -54,27 +56,55 @@ function MovingTicket({ index }: { index: number }) {
     };
   }, []);
 
-  const gradient = [
-    "from-emerald-500 to-teal-400",
-    "from-fuchsia-500 to-rose-400",
-    "from-amber-500 to-orange-400",
-  ][index % 3];
+  const tierStyles: Record<TicketTier, { gradient: string; accent: string; text: string }> = {
+    Regular: {
+      gradient: "from-slate-600 to-indigo-500",
+      accent: "bg-indigo-200/30",
+      text: "text-indigo-50",
+    },
+    VIP: {
+      gradient: "from-fuchsia-600 to-rose-500",
+      accent: "bg-rose-200/30",
+      text: "text-rose-50",
+    },
+    VVIP: {
+      gradient: "from-emerald-600 to-amber-400",
+      accent: "bg-amber-200/40",
+      text: "text-emerald-50",
+    },
+  };
+
+  const { gradient, accent, text } = tierStyles[tier];
 
   return (
     <div
       ref={cardRef}
-      className={`relative w-64 h-36 rounded-2xl bg-gradient-to-br ${gradient} text-white shadow-2xl transition-transform duration-200 will-change-transform select-none`}
+      className={`group relative w-72 h-40 rounded-2xl bg-gradient-to-br ${gradient} text-white shadow-2xl transition-transform duration-200 will-change-transform select-none overflow-hidden`}
     >
-      <div className="absolute inset-0 rounded-2xl overflow-hidden">
-        <div className="absolute inset-0 opacity-20 bg-[radial-gradient(ellipse_at_top_left,rgba(255,255,255,0.6),transparent_60%)]" />
+      <div className="pointer-events-none absolute -inset-1 opacity-0 group-hover:opacity-100 transition-opacity duration-500">
+        <div className="absolute -left-1/2 -top-1/2 h-[200%] w-[200%] rotate-12 bg-[radial-gradient(circle_at_center,rgba(255,255,255,0.25),transparent_60%)] animate-pulse" />
       </div>
       <div className="p-4 flex flex-col h-full">
-        <div className="text-xs uppercase tracking-widest opacity-90">EventAST</div>
-        <div className="mt-auto text-lg font-extrabold leading-none">E-Ticket</div>
-        <div className="text-[10px] opacity-90">Admit One • VIP</div>
+        <div className="flex items-center justify-between">
+          <div className="text-xs uppercase tracking-widest opacity-95">EventAST</div>
+          <span className={`px-2 py-0.5 rounded-md text-[10px] font-semibold ${text} ${accent} backdrop-blur-sm`}>{tier}</span>
+        </div>
+        <div className="mt-auto">
+          <div className="text-lg font-extrabold leading-none">E‑Ticket</div>
+          <div className="text-[10px] opacity-95">Admit One • {tier}</div>
+        </div>
       </div>
-      <div className="absolute right-4 top-1/2 -translate-y-1/2 h-24 w-6 bg-white/20 backdrop-blur-sm rounded-sm" />
-      <div className="absolute -left-7 top-1/2 -translate-y-1/2 h-14 w-14 rounded-full bg-white/25 blur-2xl" />
+      <div className="absolute left-0 right-0 top-1/2 -translate-y-1/2 border-t border-dashed border-white/40" />
+      <div className="absolute -left-3 top-1/2 -translate-y-1/2 h-6 w-6 rounded-full bg-white/25" />
+      <div className="absolute -right-3 top-1/2 -translate-y-1/2 h-6 w-6 rounded-full bg-white/25" />
+      <div className="absolute right-4 top-1/2 -translate-y-1/2 h-28 w-7 bg-white/25 backdrop-blur-sm rounded-sm overflow-hidden">
+        <div className="absolute inset-0 bg-[conic-gradient(from_0deg,rgba(255,255,255,0.2),transparent_40%,rgba(255,255,255,0.2))] animate-pulse" />
+      </div>
+      <div className="absolute bottom-3 right-4 flex gap-0.5 opacity-80">
+        {Array.from({ length: 18 }).map((_, i) => (
+          <div key={i} className={`h-8 ${i % 5 === 0 ? "w-1.5" : i % 3 === 0 ? "w-1" : "w-0.5"} bg-black/60`} />
+        ))}
+      </div>
     </div>
   );
 }
@@ -95,8 +125,12 @@ export default function AboutPage() {
           </p>
 
           <div className="mt-10 flex flex-wrap items-center justify-center gap-6 perspective-[1200px]">
-            {[0, 1, 2].map((i) => (
-              <MovingTicket key={i} index={i} />
+            {([
+              { tier: "Regular" as TicketTier },
+              { tier: "VIP" as TicketTier },
+              { tier: "VVIP" as TicketTier },
+            ] as const).map((item, i) => (
+              <MovingTicket key={item.tier} index={i} tier={item.tier} />
             ))}
           </div>
         </div>
