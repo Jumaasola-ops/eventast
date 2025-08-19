@@ -56,7 +56,7 @@ export default function ScanPage() {
       const res = await fetch(`/api/bookings/${encodeURIComponent(foundCode)}`);
       const isJson = res.headers.get("content-type")?.includes("application/json");
       const json = isJson ? ((await res.json()) as ApiResponse) : null;
-      if (!res.ok) throw new Error((json as any)?.error || "Lookup failed");
+      if (!res.ok) throw new Error((json && (json as unknown as { error?: string }).error) || "Lookup failed");
       if (!isJson) throw new Error("Unexpected response");
       setResult(json);
     } catch (e: unknown) {

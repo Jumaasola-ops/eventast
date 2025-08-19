@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import QRCode from "qrcode";
+import Image from "next/image";
 
 type Booking = {
   code: string;
@@ -81,7 +82,7 @@ export default function BookingConfirmationPage() {
         </div>
         <div className="rounded-2xl border border-emerald-900/10 bg-white shadow-sm p-4 text-center">
           <div className="mb-2 font-medium">Scan to view ticket details</div>
-          {qr ? <img src={qr} alt="QR" className="mx-auto h-48 w-48" /> : <div>Generating QR…</div>}
+          {qr ? <Image src={qr} alt="QR" width={192} height={192} className="mx-auto h-48 w-48" /> : <div>Generating QR…</div>}
           <div className="mt-2 text-xs text-emerald-700/80 break-all">{typeof window !== 'undefined' ? `${window.location.origin}/bookings/${String(code)}` : ''}</div>
         </div>
       </div>

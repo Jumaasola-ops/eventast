@@ -121,7 +121,6 @@ export default function CreateEventPage() {
     setSaving("saving");
     const t = setTimeout(() => setSaving("saved"), 500);
     return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [title, category, bannerUrl, bannerPreview, date, time, venue, capacity, speakers, description, organizer, contact, tiers, saving]);
 
   // Banner upload handlers
