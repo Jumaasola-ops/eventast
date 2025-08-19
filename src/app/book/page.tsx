@@ -298,7 +298,7 @@ export default function BookPage() {
                         </Link>
                       </SignedIn>
                       <SignedOut>
-                        <SignInButton mode="modal" redirectUrl={`/events/${ev.id}`}>
+                        <SignInButton mode="modal" forceRedirectUrl={`/events/${ev.id}`}>
                           <button className="px-4 py-2 rounded-lg bg-gradient-to-r from-emerald-600 to-green-700 text-white text-sm font-semibold shadow hover:opacity-95">Book Now</button>
                         </SignInButton>
                       </SignedOut>
