@@ -36,6 +36,12 @@ export async function POST(req: NextRequest) {
           [userEmail, userName ?? null, tier, price, quantity, total, code]
         );
 
+        // Index into global table for lookup by code
+        await pg.query(
+          `insert into bookings_index (code, event_id, user_email, user_name, tier, price, quantity, total) values ($1,$2,$3,$4,$5,$6,$7,$8) on conflict (code) do nothing`,
+          [code, eventId, userEmail, userName ?? null, tier, price, quantity, total]
+        );
+
         await sendTicketEmail({
           to: userEmail,
           event: { title: event.title, date: event.date, time: event.time, venue: event.venue },

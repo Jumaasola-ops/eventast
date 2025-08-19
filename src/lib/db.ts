@@ -114,3 +114,8 @@ export function createBooking(params: {
   store.bookings.push(booking);
   return booking;
 }
+
+export function getBookingByCode(code: string) {
+  const b = store.bookings.find((x) => x.code === code) || null;
+  return b;
+}

@@ -95,7 +95,7 @@ export default function UpcomingCarousel() {
                         <p className="mt-1 text-sm text-emerald-700">{formatDate(ev.date, ev.time)}</p>
                         <p className="text-sm text-emerald-700/90">{ev.venue}</p>
                         <div className="mt-4 flex justify-end">
-                          <Link href="/book" className="px-3 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold">Book</Link>
+                          <Link href={ev.id ? `/events/${ev.id}` : "/book"} className="px-3 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold">Book</Link>
                         </div>
                       </div>
                     </article>

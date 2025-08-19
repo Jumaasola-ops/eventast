@@ -45,6 +45,18 @@ export async function ensureBaseTables() {
         created_at timestamptz not null default now(),
         updated_at timestamptz not null default now()
       );
+
+      create table if not exists bookings_index (
+        code text primary key,
+        created_at timestamptz not null default now(),
+        event_id uuid not null,
+        user_email text not null,
+        user_name text,
+        tier text not null,
+        price numeric not null,
+        quantity int not null,
+        total numeric not null
+      );
     `);
   } finally {
     await pg.end();
