@@ -111,6 +111,18 @@ export default function CreateEventPage() {
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  useEffect(() => {
+    // Require sign-up before creating events
+    try {
+      const raw = localStorage.getItem("eventast_user");
+      if (!raw) {
+        router.replace(`/auth/sign-up?next=${encodeURIComponent('/events/create')}`);
+      }
+    } catch {
+      // if storage not available, still render
+    }
+  }, [router]);
+
   // Derived values
   const mapSrc = venue ? `https://maps.google.com/maps?q=${encodeURIComponent(venue)}&output=embed` : "";
   const canPublish = useMemo(() => title.trim() && date && time && venue && tiers.length > 0, [title, date, time, venue, tiers]);
