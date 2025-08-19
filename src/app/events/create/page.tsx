@@ -198,7 +198,7 @@ export default function CreateEventPage() {
         <div className="max-w-md mx-auto px-6 py-16 text-center space-y-4">
           <h2 className="text-xl font-semibold">Sign in to create an event</h2>
           <p className="text-sm text-emerald-800/80">You need an account to publish events.</p>
-          <SignInButton mode="modal" redirectUrl="/events/create">
+          <SignInButton mode="modal" forceRedirectUrl="/events/create">
             <button className="px-5 py-2.5 rounded-xl bg-emerald-600 text-white font-semibold">Sign in</button>
           </SignInButton>
         </div>
