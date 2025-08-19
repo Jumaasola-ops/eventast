@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { listEvents as listMemoryEvents } from '../../../lib/db';
+import { listEvents as listMemoryEvents, createEvent as createMemoryEvent } from '../../../lib/db';
 import { supabase, supabaseAdmin, ensureBaseTables, ensurePerEventTables } from '../../../lib/supabase';
 
 export async function GET() {
@@ -67,7 +67,20 @@ export async function POST(req: NextRequest) {
     }
 
     // Fallback: in-memory store if Supabase not configured
-    return NextResponse.json({ error: 'Supabase not configured' }, { status: 500 });
+    const mem = createMemoryEvent({
+      title,
+      date,
+      time,
+      venue,
+      category,
+      bannerUrl,
+      description,
+      organizer,
+      contact,
+      capacity,
+      tickets: tickets.map((t) => ({ name: String(t.name), price: Number(t.price ?? 0) })),
+    });
+    return NextResponse.json({ event: mem }, { status: 201 });
   } catch (e: unknown) {
     const message = e instanceof Error ? e.message : 'Failed to create event';
     return NextResponse.json({ error: message }, { status: 500 });

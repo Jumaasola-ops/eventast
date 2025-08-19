@@ -2,6 +2,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 
 // ---- Ticket Tier Editor ----------------------------------------------------
 function TicketTierEditor({
@@ -89,6 +90,7 @@ const CATEGORY_OPTIONS = [
 type Category = (typeof CATEGORY_OPTIONS)[number];
 
 export default function CreateEventPage() {
+  const router = useRouter();
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState<Category | "">("");
   const [bannerUrl, setBannerUrl] = useState("");
@@ -104,6 +106,8 @@ export default function CreateEventPage() {
   const [contact, setContact] = useState("");
   const [tiers, setTiers] = useState<{ name: string; price: string }[]>([{ name: "General", price: "0" }]);
   const [saving, setSaving] = useState<"idle" | "saving" | "saved">("idle");
+  const [publishing, setPublishing] = useState(false);
+  const [publishError, setPublishError] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -148,6 +152,40 @@ export default function CreateEventPage() {
     e.stopPropagation();
     setDragging(false);
   };
+
+  async function handlePublish() {
+    if (!canPublish || publishing) return;
+    setPublishError(null);
+    setPublishing(true);
+    try {
+      const payload = {
+        title: title.trim(),
+        category: category || undefined,
+        bannerUrl: bannerUrl || undefined,
+        date,
+        time,
+        venue: venue.trim(),
+        capacity: capacity ? Number(capacity) : undefined,
+        description: description || undefined,
+        organizer: organizer || undefined,
+        contact: contact || undefined,
+        tickets: tiers.map((t) => ({ name: t.name || "General", price: t.price || "0" })),
+      };
+      const res = await fetch("/api/events", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json?.error || "Failed to publish");
+      router.push("/");
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to publish";
+      setPublishError(msg);
+    } finally {
+      setPublishing(false);
+    }
+  }
 
   return (
     <div className="min-h-screen bg-[--background] text-[--foreground]">
@@ -413,14 +451,15 @@ export default function CreateEventPage() {
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
-              disabled={!canPublish}
+              onClick={handlePublish}
+              disabled={!canPublish || publishing}
               className={`px-5 py-2.5 rounded-xl font-semibold text-white shadow ${
-                canPublish
+                canPublish && !publishing
                   ? "bg-gradient-to-r from-emerald-600 to-green-700 hover:opacity-95"
                   : "bg-emerald-600/40 cursor-not-allowed"
               }`}
             >
-              Publish event
+              {publishing ? "Publishing…" : "Publish event"}
             </button>
             <button
               type="button"
@@ -428,6 +467,9 @@ export default function CreateEventPage() {
             >
               Save draft
             </button>
+            {publishError && (
+              <span className="text-sm text-red-600">{publishError}</span>
+            )}
           </div>
         </form>
 

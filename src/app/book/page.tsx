@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { AddRounded, SearchRounded } from "@mui/icons-material";
+import Image from "next/image";
 
 type EventItem = {
   id: string;
@@ -253,11 +254,12 @@ export default function BookPage() {
                   className="group rounded-2xl overflow-hidden border border-emerald-900/10 bg-white dark:bg-neutral-900/80 shadow-sm hover:shadow-md transition-shadow"
                 >
                   <div className="relative h-44 overflow-hidden">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
+                    <Image
                       src={ev.image}
                       alt={ev.name}
-                      className="h-full w-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                      fill
+                      sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                      className="object-cover group-hover:scale-[1.03] transition-transform duration-300"
                     />
                     <span className="absolute left-3 top-3 inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-white/90 text-emerald-700 border border-emerald-200">
                       {ev.category}

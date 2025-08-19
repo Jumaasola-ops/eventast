@@ -47,10 +47,10 @@ export default function Dashboard() {
             <div className="flex items-center space-x-4">
               <div className="text-right">
                 <p className="text-sm font-medium text-gray-900">Welcome back!</p>
-                <p className="text-sm text-gray-500">john.doe@example.com</p>
+                <p className="text-sm text-gray-500">asola.juma@outlook.com</p>
               </div>
-              <div className="h-10 w-10 bg-blue-600 rounded-full flex items-center justify-center">
-                <span className="text-white font-semibold text-lg">JD</span>
+              <div className="h-10 w-10 bg-green-600 rounded-full flex items-center justify-center">
+                <span className="text-white font-semibold text-lg">AJ</span>
               </div>
             </div>
           </div>
@@ -67,7 +67,7 @@ export default function Dashboard() {
                 onClick={() => setActiveTab(tab.id as DashboardTab)}
                 className={`py-4 px-1 border-b-2 font-medium text-sm flex items-center space-x-2 transition-colors ${
                   activeTab === tab.id
-                    ? 'border-blue-500 text-blue-600'
+                    ? 'border-blue-500 text-green-600'
                     : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
                 }`}
               >
