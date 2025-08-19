@@ -9,14 +9,9 @@ export default function Hero() {
     <header className="w-full">
       <div className="w-full bg-gradient-to-b from-emerald-700 to-emerald-600 text-white py-20 sm:py-28">
         <div className="max-w-5xl mx-auto px-6">
-          <div className="flex justify-end">
-            <SignUpButton mode="modal">
-              <button className="px-4 py-2 rounded-lg bg-white/20 text-white font-semibold">Sign Up</button>
-            </SignUpButton>
-          </div>
           <div className="text-center">
-          <h1 className="text-4xl sm:text-5xl font-extrabold">Discover Amazing Events</h1>
-          <p className="mt-4 text-sm sm:text-base opacity-90">Book tickets for the most exciting conferences, concerts, and experiences</p>
+          <h1 className="text-4xl sm:text-5xl font-extrabold">Explore a wide range of unforgettable occasions and experiences waiting for you.</h1>
+          <p className="mt-4 text-sm sm:text-base opacity-90">Get your tickets effortlessly for groundbreaking conferences, sensational concerts, and unforgettable adventures.</p>
 
           <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-4">
             <SignedIn>
@@ -35,6 +30,12 @@ export default function Hero() {
               <SignInButton mode="modal" forceRedirectUrl="/book">
                 <button className="px-5 py-3 rounded-lg bg-white/20 text-white font-semibold">Book Now</button>
               </SignInButton>
+            </SignedOut>
+
+            <SignedOut>
+              <SignUpButton mode="modal">
+                <button className="px-5 py-3 rounded-lg bg-white text-emerald-700 font-semibold">Sign Up</button>
+              </SignUpButton>
             </SignedOut>
           </div>
 
