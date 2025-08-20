@@ -6,11 +6,19 @@ import ETickets from '../../components/dashboard/ETickets';
 import PaymentHistory from '../../components/dashboard/PaymentHistory';
 import ProfileManagement from '../../components/dashboard/ProfileManagement';
 import { CalendarMonthRounded, ConfirmationNumberRounded, CreditCardRounded, PersonRounded } from '@mui/icons-material';
+import { useUser } from '@clerk/nextjs';
 
 type DashboardTab = 'bookings' | 'tickets' | 'payments' | 'profile';
 
 export default function Dashboard() {
   const [activeTab, setActiveTab] = useState<DashboardTab>('bookings');
+  const { user, isSignedIn } = useUser();
+  const displayEmail = user?.primaryEmailAddress?.emailAddress || user?.emailAddresses?.[0]?.emailAddress || '';
+  const initials = (() => {
+    const name = user?.fullName || [user?.firstName, user?.lastName].filter(Boolean).join(' ') || displayEmail;
+    const letters = String(name).split(/\s+/).map(s => s[0]).filter(Boolean).slice(0,2).join('').toUpperCase();
+    return letters || 'U';
+  })();
 
   const tabs = [
     { id: 'bookings', label: 'My Bookings', icon: <CalendarMonthRounded fontSize="small" /> },
@@ -46,11 +54,11 @@ export default function Dashboard() {
             </div>
             <div className="flex items-center space-x-4">
               <div className="text-right">
-                <p className="text-sm font-medium text-gray-900">Welcome back!</p>
-                <p className="text-sm text-gray-500">asola.juma@outlook.com</p>
+                <p className="text-sm font-medium text-gray-900">{isSignedIn ? 'Welcome back!' : 'Welcome'}</p>
+                <p className="text-sm text-gray-500">{displayEmail || 'Not signed in'}</p>
               </div>
               <div className="h-10 w-10 bg-green-600 rounded-full flex items-center justify-center">
-                <span className="text-white font-semibold text-lg">AJ</span>
+                <span className="text-white font-semibold text-lg">{initials}</span>
               </div>
             </div>
           </div>
