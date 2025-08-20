@@ -20,10 +20,7 @@ export default function Footer() {
               <li><Link href="/events" className="hover:underline transition-colors duration-200">Browse Events</Link></li>
               <li><Link href="/events/create" className="hover:underline transition-colors duration-200">Creators</Link></li>
               <li><Link href="/about" className="hover:underline transition-colors duration-200">About Us</Link></li>
-              <li className="pt-3 text-emerald-100/90">Address: Nairobi, Kenya</li>
-              <li><a href="tel:+254740532260" className="hover:underline transition-colors duration-200">+254 740 532260</a></li>
-              <li><a href="mailto:asolasmarttech@hotmail.com" className="hover:underline transition-colors duration-200">asolasmarttech@hotmail.com</a></li>
-                          </ul>
+            </ul>
           </div>
 
           <div>
@@ -37,10 +34,13 @@ export default function Footer() {
           </div>
 
           <div>
-            <h4 className="text-lg font-semibold mb-3">Connect</h4>
+            <h4 className="text-lg font-semibold mb-3">Contact &amp; Legal</h4>
             <ul className="space-y-2 text-sm text-emerald-100">
               <li><Link href="/contact" className="hover:underline transition-colors duration-200">Contact Us</Link></li>
-              <li><Link href="/terms" className="hover:underline transition-colors duration-200">Terms of Service</Link></li>
+              <li className="pt-1 text-emerald-100/90">Address: Nairobi, Kenya</li>
+              <li><a href="tel:+254740532260" className="hover:underline transition-colors duration-200">+254 740 532260</a></li>
+              <li><a href="mailto:asolasmarttech@hotmail.com" className="hover:underline transition-colors duration-200">asolasmarttech@hotmail.com</a></li>
+              <li className="pt-1"><Link href="/terms" className="hover:underline transition-colors duration-200">Terms of Service</Link></li>
               <li><Link href="/privacy" className="hover:underline transition-colors duration-200">Privacy Policy</Link></li>
             </ul>
           </div>
@@ -48,7 +48,7 @@ export default function Footer() {
       </div>
 
       <div className="border-t border-emerald-800/60">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 text-sm text-emerald-100/90 flex items-center justify-between">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 text-sm text-emerald-100/90 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
             <div>© 2025 EventAST — All rights reserved.</div>
             <div className="mt-1 text-xs sm:text-sm">Developed and Managed by AsolaSMART-Tech Inc</div>
