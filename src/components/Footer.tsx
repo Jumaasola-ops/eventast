@@ -36,7 +36,6 @@ export default function Footer() {
           <div>
             <h4 className="text-lg font-semibold mb-3">Contact &amp; Legal</h4>
             <ul className="space-y-2 text-sm text-emerald-100">
-              <li><Link href="/contact" className="hover:underline transition-colors duration-200">Contact Us</Link></li>
               <li className="pt-1 text-emerald-100/90">Address: Nairobi, Kenya</li>
               <li><a href="tel:+254740532260" className="hover:underline transition-colors duration-200">+254 740 532260</a></li>
               <li><a href="mailto:asolasmarttech@hotmail.com" className="hover:underline transition-colors duration-200">asolasmarttech@hotmail.com</a></li>
