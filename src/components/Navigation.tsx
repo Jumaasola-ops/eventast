@@ -41,7 +41,6 @@ export default function Navigation() {
                   target.style.display = 'none';
                 }}
               />
-              <span className="text-xl font-bold text-gray-900">EventAST</span>
             </Link>
           </div>
 
