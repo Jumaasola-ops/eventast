@@ -24,6 +24,9 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ code: 
           price: string | number;
           quantity: number;
           total: string | number;
+          payment_method?: string | null;
+          payment_status?: string | null;
+          payment_reference?: string | null;
         };
         const row = idx.rows[0] as Row;
         const { data: event, error } = await supabase.from('events').select('*').eq('id', row.event_id).single();
@@ -36,7 +39,10 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ code: 
           price: Number(row.price),
           quantity: Number(row.quantity),
           total: Number(row.total),
-          eventId: String(row.event_id)
+          eventId: String(row.event_id),
+          paymentMethod: row.payment_method ?? null,
+          paymentStatus: row.payment_status ?? null,
+          paymentReference: row.payment_reference ?? null
         }, event });
       } finally {
         await pg.end();

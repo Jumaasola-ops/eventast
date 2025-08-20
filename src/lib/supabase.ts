@@ -55,7 +55,38 @@ export async function ensureBaseTables() {
         tier text not null,
         price numeric not null,
         quantity int not null,
-        total numeric not null
+        total numeric not null,
+        payment_method text,
+        payment_status text,
+        payment_reference text
+      );
+    `);
+
+    // Add new columns if the table already existed
+    await pg.query(`
+      alter table bookings_index add column if not exists payment_method text;
+      alter table bookings_index add column if not exists payment_status text;
+      alter table bookings_index add column if not exists payment_reference text;
+    `);
+
+    // Payment sessions to correlate gateway callbacks to pending bookings
+    await pg.query(`
+      create table if not exists payments_sessions (
+        id uuid primary key default gen_random_uuid(),
+        created_at timestamptz not null default now(),
+        updated_at timestamptz not null default now(),
+        event_id uuid not null,
+        user_email text not null,
+        user_name text,
+        tier text not null,
+        price numeric not null,
+        quantity int not null,
+        total numeric not null,
+        payment_method text not null,
+        status text not null default 'initiated',
+        provider_reference text,
+        authorization_url text,
+        metadata jsonb
       );
     `);
   } finally {
@@ -87,7 +118,10 @@ export async function ensurePerEventTables(eventId: string) {
         quantity int not null,
         total numeric not null,
         code text not null unique,
-        status text not null default 'confirmed'
+        status text not null default 'confirmed',
+        payment_method text,
+        payment_status text not null default 'pending',
+        payment_reference text
       );
 
       create table if not exists ${attendees} (
@@ -125,6 +159,13 @@ export async function ensurePerEventTables(eventId: string) {
         body text,
         target text default 'all' -- could be 'organizers' or 'attendees'
       );
+    `);
+
+    // Add columns if table existed from before
+    await pg.query(`
+      alter table ${bookings} add column if not exists payment_method text;
+      alter table ${bookings} add column if not exists payment_status text not null default 'pending';
+      alter table ${bookings} add column if not exists payment_reference text;
     `);
   } finally {
     await pg.end();

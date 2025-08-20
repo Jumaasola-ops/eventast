@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 import Image from "next/image";
 import { SignedIn, SignedOut, SignInButton } from "@clerk/nextjs";
 
@@ -18,7 +18,6 @@ type ApiEvent = {
 
 export default function EventDetailPage() {
   const params = useParams<{ id: string }>();
-  const router = useRouter();
   const [event, setEvent] = useState<ApiEvent | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -28,6 +27,8 @@ export default function EventDetailPage() {
   const [quantity, setQuantity] = useState(1);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [method, setMethod] = useState<'paystack' | 'mpesa'>('paystack');
+  const [phone, setPhone] = useState('');
 
   useEffect(() => {
     let mounted = true;
@@ -63,7 +64,7 @@ export default function EventDetailPage() {
     setSubmitting(true);
     try {
       const price = tickets.find((t) => t.name === tier)?.price ?? 0;
-      const res = await fetch('/api/bookings', {
+      const res = await fetch('/api/payments/initiate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -73,12 +74,19 @@ export default function EventDetailPage() {
           tier,
           price,
           quantity,
+          paymentMethod: method,
+          phone: method === 'mpesa' ? phone : undefined,
         }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json?.error || 'Booking failed');
-      const code = json.booking?.code as string;
-      router.push(`/bookings/${encodeURIComponent(code)}`);
+      if (!res.ok) throw new Error(json?.error || 'Failed to initiate payment');
+      if (method === 'paystack') {
+        const url = json?.payment?.authorizationUrl as string;
+        if (!url) throw new Error('Missing Paystack URL');
+        window.location.href = url;
+      } else {
+        alert('M-Pesa STK push sent. Approve the prompt on your phone. You will receive a confirmation email once payment is confirmed.');
+      }
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : 'Booking failed';
       setSubmitError(msg);
@@ -140,10 +148,23 @@ export default function EventDetailPage() {
               <label className="block text-sm font-medium">Quantity</label>
               <input type="number" min={1} value={quantity} onChange={(e) => setQuantity(Math.max(1, Number(e.target.value)))} className="mt-1 w-full px-3 py-2 rounded-lg border border-gray-200" />
             </div>
+            <div>
+              <label className="block text-sm font-medium">Payment method</label>
+              <select value={method} onChange={(e) => setMethod(e.target.value as 'paystack' | 'mpesa')} className="mt-1 w-full px-3 py-2 rounded-lg border border-gray-200">
+                <option value="paystack">Paystack (Card/Mobile Money/Bank)</option>
+                <option value="mpesa">M-Pesa (STK Push)</option>
+              </select>
+            </div>
+            {method === 'mpesa' && (
+              <div>
+                <label className="block text-sm font-medium">M-Pesa phone</label>
+                <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="07XXXXXXXX" className="mt-1 w-full px-3 py-2 rounded-lg border border-gray-200" />
+              </div>
+            )}
           </div>
           <div className="mt-4 flex items-center gap-3">
             <SignedIn>
-              <button onClick={book} disabled={submitting || !email || !tier} className={`px-4 py-2 rounded-lg text-white ${submitting ? 'bg-emerald-600/50' : 'bg-emerald-600 hover:opacity-95'}`}>{submitting ? 'Booking…' : 'Book Now'}</button>
+              <button onClick={book} disabled={submitting || !email || !tier || (method === 'mpesa' && !phone)} className={`px-4 py-2 rounded-lg text-white ${submitting ? 'bg-emerald-600/50' : 'bg-emerald-600 hover:opacity-95'}`}>{submitting ? 'Processing…' : 'Proceed to Pay'}</button>
             </SignedIn>
             <SignedOut>
               <SignInButton mode="modal">

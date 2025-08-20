@@ -28,7 +28,7 @@ function useRevealOnScroll() {
 
 type TicketTier = "Regular" | "VIP" | "VVIP";
 
-function MovingTicket({ tier, index }: { tier: TicketTier; index: number }) {
+function MovingTicket({ tier }: { tier: TicketTier }) {
   const cardRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -129,8 +129,8 @@ export default function AboutPage() {
               { tier: "Regular" as TicketTier },
               { tier: "VIP" as TicketTier },
               { tier: "VVIP" as TicketTier },
-            ] as const).map((item, i) => (
-              <MovingTicket key={item.tier} index={i} tier={item.tier} />
+            ] as const).map((item) => (
+              <MovingTicket key={item.tier} tier={item.tier} />
             ))}
           </div>
         </div>

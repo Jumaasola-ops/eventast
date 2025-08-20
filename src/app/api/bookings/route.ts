@@ -32,14 +32,15 @@ export async function POST(req: NextRequest) {
       try {
         const total = Math.max(0, Math.round(price * quantity * 100)) / 100;
         await pg.query(
-          `insert into ${bookingsTable} (user_email, user_name, tier, price, quantity, total, code) values ($1,$2,$3,$4,$5,$6,$7)`,
-          [userEmail, userName ?? null, tier, price, quantity, total, code]
+          `insert into ${bookingsTable} (user_email, user_name, tier, price, quantity, total, code, status, payment_status)
+           values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+          [userEmail, userName ?? null, tier, price, quantity, total, code, 'confirmed', 'success']
         );
 
         // Index into global table for lookup by code
         await pg.query(
-          `insert into bookings_index (code, event_id, user_email, user_name, tier, price, quantity, total) values ($1,$2,$3,$4,$5,$6,$7,$8) on conflict (code) do nothing`,
-          [code, eventId, userEmail, userName ?? null, tier, price, quantity, total]
+          `insert into bookings_index (code, event_id, user_email, user_name, tier, price, quantity, total, payment_status) values ($1,$2,$3,$4,$5,$6,$7,$8,$9) on conflict (code) do nothing`,
+          [code, eventId, userEmail, userName ?? null, tier, price, quantity, total, 'success']
         );
 
         await sendTicketEmail({
