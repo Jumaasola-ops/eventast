@@ -1,8 +1,8 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
-export default function PaystackReturnPage() {
+function PaystackReturnInner() {
   const params = useSearchParams();
   const router = useRouter();
   const [message, setMessage] = useState("Verifying payment…");
@@ -34,6 +34,18 @@ export default function PaystackReturnPage() {
     <div className="min-h-screen flex items-center justify-center">
       <div className="rounded-xl border p-6 bg-white text-emerald-800">{message}</div>
     </div>
+  );
+}
+
+export default function PaystackReturnPage() {
+  return (
+    <Suspense fallback={
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="rounded-xl border p-6 bg-white text-emerald-800">Loading…</div>
+      </div>
+    }>
+      <PaystackReturnInner />
+    </Suspense>
   );
 }
 
