@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { Menu, X, User, Calendar, Home, Info, Plus } from "lucide-react";
 
 export default function Navigation() {
@@ -26,9 +27,14 @@ export default function Navigation() {
           {/* Logo */}
           <div className="flex-shrink-0">
             <Link href="/" className="flex items-center space-x-2" onClick={closeMenu}>
-              <div className="w-8 h-8 bg-gradient-to-br from-emerald-500 to-green-600 rounded-lg flex items-center justify-center">
-                <span className="text-white font-bold text-lg">E</span>
-              </div>
+              <Image
+                src="/EventAST.png"
+                alt="EventAST logo"
+                width={32}
+                height={32}
+                className="rounded-md object-contain"
+                priority
+              />
               <span className="text-xl font-bold text-gray-900">EventAST</span>
             </Link>
           </div>
