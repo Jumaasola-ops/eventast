@@ -88,6 +88,57 @@ export async function ensureBaseTables() {
         authorization_url text,
         metadata jsonb
       );
+
+      -- Users table for auth linkage (e.g., Clerk users)
+      create table if not exists users (
+        id uuid primary key default gen_random_uuid(),
+        created_at timestamptz not null default now(),
+        updated_at timestamptz not null default now(),
+        external_id text,
+        email text unique,
+        name text,
+        phone text,
+        image_url text,
+        role text default 'attendee'
+      );
+      create index if not exists users_external_id_idx on users(external_id);
+
+      -- Categories maintained by admin
+      create table if not exists categories (
+        id uuid primary key default gen_random_uuid(),
+        name text unique not null,
+        created_at timestamptz not null default now()
+      );
+
+      -- Disputes and refunds
+      create table if not exists disputes (
+        id uuid primary key default gen_random_uuid(),
+        created_at timestamptz not null default now(),
+        user_email text not null,
+        order_code text,
+        reason text,
+        amount numeric,
+        status text not null default 'open'
+      );
+
+      -- Support tickets
+      create table if not exists support_tickets (
+        id uuid primary key default gen_random_uuid(),
+        created_at timestamptz not null default now(),
+        updated_at timestamptz not null default now(),
+        name text,
+        email text,
+        subject text,
+        status text not null default 'open'
+      );
+
+      -- Platform announcements
+      create table if not exists announcements (
+        id uuid primary key default gen_random_uuid(),
+        created_at timestamptz not null default now(),
+        title text,
+        message text
+      );
     `);
   } finally {
     await pg.end();

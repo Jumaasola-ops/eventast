@@ -1,0 +1,55 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { supabase, ensureBaseTables, getPg } from '../../../../lib/supabase';
+
+export async function GET(req: NextRequest) {
+  try {
+    const { searchParams } = new URL(req.url);
+    const email = searchParams.get('email');
+    if (!email) return NextResponse.json({ error: 'email is required' }, { status: 400 });
+
+    await ensureBaseTables();
+    const pg = getPg();
+    if (!pg) return NextResponse.json({ error: 'Database not configured' }, { status: 500 });
+
+    await pg.connect();
+    try {
+      const res = await pg.query(
+        `select code, created_at, event_id, user_email, user_name, tier, price, quantity, total, payment_status, payment_method, payment_reference
+         from bookings_index
+         where user_email = $1
+         order by created_at desc`,
+        [email]
+      );
+
+      const eventIds = Array.from(new Set(res.rows.map((r) => String(r.event_id))));
+      let eventsById: Record<string, any> = {};
+      if (supabase && eventIds.length) {
+        const { data } = await supabase.from('events').select('*').in('id', eventIds);
+        (data ?? []).forEach((e: any) => { eventsById[String(e.id)] = e; });
+      }
+
+      const bookings = res.rows.map((r) => ({
+        code: String(r.code),
+        createdAt: String(r.created_at),
+        eventId: String(r.event_id),
+        userEmail: String(r.user_email),
+        userName: r.user_name ? String(r.user_name) : null,
+        tier: String(r.tier),
+        price: Number(r.price),
+        quantity: Number(r.quantity),
+        total: Number(r.total),
+        paymentStatus: r.payment_status ? String(r.payment_status) : null,
+        paymentMethod: r.payment_method ? String(r.payment_method) : null,
+        paymentReference: r.payment_reference ? String(r.payment_reference) : null,
+        event: eventsById[String(r.event_id)] ?? null,
+      }));
+
+      return NextResponse.json({ bookings });
+    } finally {
+      await pg.end();
+    }
+  } catch (e: unknown) {
+    const msg = e instanceof Error ? e.message : 'Failed to fetch user bookings';
+    return NextResponse.json({ error: msg }, { status: 500 });
+  }
+}
