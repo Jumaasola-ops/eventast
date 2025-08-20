@@ -48,8 +48,8 @@ export default function Footer() {
       </div>
 
       <div className="border-t border-emerald-800/60">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 text-sm text-emerald-100/90 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div>
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 text-sm text-emerald-100/90 flex flex-col items-center gap-4">
+          <div className="text-center">
             <div>© 2025 EventAST — All rights reserved.</div>
             <div className="mt-1 text-xs sm:text-sm">Developed and Managed by AsolaSMART-Tech Inc</div>
           </div>
