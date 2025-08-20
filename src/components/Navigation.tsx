@@ -30,8 +30,8 @@ export default function Navigation() {
               <Image
                 src="/EventAST.png"
                 alt="EventAST logo"
-                width={32}
-                height={32}
+                width={48}
+                height={48}
                 className="rounded-md object-contain"
                 priority
                 onError={(e) => {
