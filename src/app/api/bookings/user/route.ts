@@ -1,6 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase, ensureBaseTables, getPg } from '../../../../lib/supabase';
 
+type EventRow = {
+  id: string;
+  title: string;
+  date: string;
+  time?: string | null;
+  venue: string;
+  banner_url?: string | null;
+  category?: string | null;
+};
+
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
@@ -22,10 +32,10 @@ export async function GET(req: NextRequest) {
       );
 
       const eventIds = Array.from(new Set(res.rows.map((r) => String(r.event_id))));
-      let eventsById: Record<string, any> = {};
+      const eventsById: Record<string, EventRow> = {};
       if (supabase && eventIds.length) {
         const { data } = await supabase.from('events').select('*').in('id', eventIds);
-        (data ?? []).forEach((e: any) => { eventsById[String(e.id)] = e; });
+        (data ?? []).forEach((e) => { const row = e as unknown as EventRow; eventsById[String(row.id)] = row; });
       }
 
       const bookings = res.rows.map((r) => ({

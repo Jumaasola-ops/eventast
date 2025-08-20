@@ -15,7 +15,7 @@ export default function ProfileManagement() {
     const name = user?.fullName || [user?.firstName, user?.lastName].filter(Boolean).join(' ') || '';
     const phone = '';
     setProfile({ name, email, phone });
-  }, [user?.primaryEmailAddress?.emailAddress, user?.fullName, user?.firstName, user?.lastName]);
+  }, [user?.primaryEmailAddress?.emailAddress, user?.emailAddresses, user?.fullName, user?.firstName, user?.lastName]);
 
   async function save() {
     setSaving(true);

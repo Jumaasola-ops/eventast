@@ -31,12 +31,21 @@ export default function PaymentHistory() {
         const json = await res.json();
         if (!cancelled) {
           if (!res.ok) throw new Error(json?.error || 'Failed to load payments');
-          const bookings = Array.isArray(json.bookings) ? json.bookings : [];
-          const mapped: PaymentRow[] = bookings.map((b: any) => ({
+          type ApiBooking = {
+            code: string;
+            createdAt: string;
+            total?: number;
+            price?: number;
+            paymentMethod?: string | null;
+            paymentStatus?: string | null;
+            event?: { title?: string } | null;
+          };
+          const bookings: ApiBooking[] = Array.isArray(json.bookings) ? json.bookings : [];
+          const mapped: PaymentRow[] = bookings.map((b) => ({
             id: String(b.code),
             event: String(b.event?.title ?? 'Event'),
             date: String(b.createdAt),
-            amount: Number(b.total ?? b.price ?? 0),
+            amount: Number((b.total ?? b.price) ?? 0),
             method: b.paymentMethod ?? null,
             status: b.paymentStatus ?? 'Paid',
           }));
