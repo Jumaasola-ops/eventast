@@ -34,6 +34,12 @@ export default function Navigation() {
                 height={32}
                 className="rounded-md object-contain"
                 priority
+                onError={(e) => {
+                  console.error('Logo failed to load:', e);
+                  // Fallback to text if image fails
+                  const target = e.target as HTMLImageElement;
+                  target.style.display = 'none';
+                }}
               />
               <span className="text-xl font-bold text-gray-900">EventAST</span>
             </Link>
