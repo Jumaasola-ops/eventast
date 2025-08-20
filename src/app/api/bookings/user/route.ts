@@ -11,6 +11,21 @@ type EventRow = {
   category?: string | null;
 };
 
+type BookingIdxRow = {
+  code: string;
+  created_at: string;
+  event_id: string;
+  user_email: string;
+  user_name: string | null;
+  tier: string;
+  price: string | number;
+  quantity: number;
+  total: string | number;
+  payment_status?: string | null;
+  payment_method?: string | null;
+  payment_reference?: string | null;
+};
+
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
@@ -31,14 +46,14 @@ export async function GET(req: NextRequest) {
         [email]
       );
 
-      const eventIds = Array.from(new Set(res.rows.map((r) => String(r.event_id))));
+      const eventIds = Array.from(new Set(res.rows.map((r: BookingIdxRow) => String(r.event_id))));
       const eventsById: Record<string, EventRow> = {};
       if (supabase && eventIds.length) {
         const { data } = await supabase.from('events').select('*').in('id', eventIds);
         (data ?? []).forEach((e) => { const row = e as unknown as EventRow; eventsById[String(row.id)] = row; });
       }
 
-      const bookings = res.rows.map((r) => ({
+      const bookings = res.rows.map((r: BookingIdxRow) => ({
         code: String(r.code),
         createdAt: String(r.created_at),
         eventId: String(r.event_id),
