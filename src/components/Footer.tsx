@@ -23,20 +23,7 @@ export default function Footer() {
               <li className="pt-3 text-emerald-100/90">Address: Nairobi, Kenya</li>
               <li><a href="tel:+254740532260" className="hover:underline transition-colors duration-200">+254 740 532260</a></li>
               <li><a href="mailto:asolasmarttech@hotmail.com" className="hover:underline transition-colors duration-200">asolasmarttech@hotmail.com</a></li>
-              <li>
-                <div className="flex items-center gap-3 pt-1">
-                  <a href="#" aria-label="Instagram" className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 transition-colors">
-                    <Instagram size={16} />
-                  </a>
-                  <a href="#" aria-label="Facebook" className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 transition-colors">
-                    <Facebook size={16} />
-                  </a>
-                  <a href="#" aria-label="X" className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 transition-colors">
-                    <Twitter size={16} />
-                  </a>
-                </div>
-              </li>
-            </ul>
+                          </ul>
           </div>
 
           <div>
@@ -61,9 +48,12 @@ export default function Footer() {
       </div>
 
       <div className="border-t border-emerald-800/60">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 text-sm text-emerald-100/90 text-center">
-          <div>© 2025 EventAST — All rights reserved.</div>
-          <div className="mt-2 flex items-center justify-center gap-4">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 text-sm text-emerald-100/90 flex items-center justify-between">
+          <div>
+            <div>© 2025 EventAST — All rights reserved.</div>
+            <div className="mt-1 text-xs sm:text-sm">Developed and Managed by AsolaSMART-Tech Inc</div>
+          </div>
+          <div className="flex items-center gap-4">
             <a href="#" aria-label="Instagram" className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 transition-colors">
               <Instagram size={16} />
             </a>
@@ -74,7 +64,6 @@ export default function Footer() {
               <Twitter size={16} />
             </a>
           </div>
-          <div className="mt-1 text-xs sm:text-sm">Developed and Managed by AsolaSMART-Tech Inc</div>
         </div>
       </div>
     </footer>
