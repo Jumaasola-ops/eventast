@@ -214,8 +214,6 @@ export default function AdminPage() {
     return () => { active = false; };
   }, []);
 
-  // Derived analytics
-  
   // Handlers
 
   async function toggleBlockUser(uidStr: string) {
@@ -274,12 +272,12 @@ export default function AdminPage() {
   function Header() {
     return (
       <header className="bg-gradient-to-b from-emerald-700 to-emerald-600 text-white">
-        <div className="max-w-7xl mx-auto px-6 py-6 flex items-center justify-between">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 sm:py-6 flex items-center justify-between">
           <div>
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">Admin Panel</h1>
             <p className="opacity-90 text-sm">Super Admin: {adminEmail} • {adminPhone}</p>
           </div>
-          <button onClick={signOut} className="px-4 py-2 rounded-lg bg-white text-emerald-700 font-semibold shadow hover:opacity-95">Sign out</button>
+          <button onClick={signOut} className="px-3 sm:px-4 py-2 rounded-lg bg-white text-emerald-700 font-semibold shadow hover:opacity-95">Sign out</button>
         </div>
       </header>
     );
@@ -295,18 +293,18 @@ export default function AdminPage() {
       { key: "scanner", label: "QR Scanner", icon: <QrCode2Rounded fontSize="small" /> },
     ];
     return (
-      <nav className="bg-white/90 backdrop-blur border-b border-emerald-900/10">
-        <div className="max-w-7xl mx-auto px-6">
-          <div className="flex gap-4 overflow-x-auto">
+      <nav className="sticky top-0 z-30 bg-white/90 backdrop-blur border-b border-emerald-900/10">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6">
+          <div className="flex gap-2 sm:gap-4 overflow-x-auto">
             {tabs.map((t) => (
               <button
                 key={t.key}
                 onClick={() => setTab(t.key)}
-                className={`py-3 px-3 border-b-2 font-medium text-sm whitespace-nowrap transition-colors ${
+                className={`py-2.5 sm:py-3 px-2.5 sm:px-3 border-b-2 font-medium text-sm whitespace-nowrap transition-colors ${
                   tab === t.key ? "border-emerald-500 text-emerald-700" : "border-transparent text-emerald-700/80 hover:text-emerald-800 hover:border-emerald-300"
                 }`}
               >
-                <span className="mr-1">{t.icon}</span>
+                <span className="mr-1 align-middle">{t.icon}</span>
                 {t.label}
               </button>
             ))}
@@ -318,32 +316,32 @@ export default function AdminPage() {
 
   function AnalyticsTab() {
     return (
-      <div className="max-w-7xl mx-auto px-6 py-8 space-y-8">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="rounded-xl p-5 bg-white shadow border border-emerald-900/10">
-            <div className="text-sm text-emerald-700/80">Total Bookings</div>
-            <div className="text-2xl font-bold mt-1">{platformStats?.totals.bookings ?? '—'}</div>
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-8">
+        <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          <div className="rounded-xl p-4 sm:p-5 bg-white shadow border border-emerald-900/10">
+            <div className="text-xs sm:text-sm text-emerald-700/80">Total Bookings</div>
+            <div className="text-xl sm:text-2xl font-bold mt-1">{platformStats?.totals.bookings ?? '—'}</div>
           </div>
-          <div className="rounded-xl p-5 bg-white shadow border border-emerald-900/10">
-            <div className="text-sm text-emerald-700/80">Revenue</div>
-            <div className="text-2xl font-bold mt-1">{platformStats ? formatCurrency(platformStats.totals.revenue) : '—'}</div>
+          <div className="rounded-xl p-4 sm:p-5 bg-white shadow border border-emerald-900/10">
+            <div className="text-xs sm:text-sm text-emerald-700/80">Revenue</div>
+            <div className="text-xl sm:text-2xl font-bold mt-1">{platformStats ? formatCurrency(platformStats.totals.revenue) : '—'}</div>
           </div>
-          <div className="rounded-xl p-5 bg-white shadow border border-emerald-900/10">
-            <div className="text-sm text-emerald-700/80">Refund Rate</div>
-            <div className="text-2xl font-bold mt-1">{platformStats ? `${Math.round((platformStats.totals.refundRate || 0) * 1000) / 10}%` : '—'}</div>
+          <div className="rounded-xl p-4 sm:p-5 bg-white shadow border border-emerald-900/10">
+            <div className="text-xs sm:text-sm text-emerald-700/80">Refund Rate</div>
+            <div className="text-xl sm:text-2xl font-bold mt-1">{platformStats ? `${Math.round((platformStats.totals.refundRate || 0) * 1000) / 10}%` : '—'}</div>
           </div>
-          <div className="rounded-xl p-5 bg-white shadow border border-emerald-900/10">
-            <div className="text-sm text-emerald-700/80">Users</div>
-            <div className="text-2xl font-bold mt-1">{users.length}</div>
+          <div className="rounded-xl p-4 sm:p-5 bg-white shadow border border-emerald-900/10">
+            <div className="text-xs sm:text-sm text-emerald-700/80">Users</div>
+            <div className="text-xl sm:text-2xl font-bold mt-1">{users.length}</div>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="rounded-2xl p-6 bg-white shadow border border-emerald-900/10">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
+          <div className="rounded-2xl p-4 sm:p-6 bg-white shadow border border-emerald-900/10">
             <h3 className="font-semibold mb-3">Bookings by category</h3>
             <BarChart data={(platformStats?.bookingsByCategory ?? []).map((x) => x.tickets)} labels={(platformStats?.bookingsByCategory ?? []).map((x) => x.category)} />
           </div>
-          <div className="rounded-2xl p-6 bg-white shadow border border-emerald-900/10">
+          <div className="rounded-2xl p-4 sm:p-6 bg-white shadow border border-emerald-900/10">
             <h3 className="font-semibold mb-3">Revenue split</h3>
             <PieChart slices={(platformStats?.bookingsByCategory ?? []).map((x, i) => ({ label: x.category, value: x.tickets, color: ['#10b981','#34d399','#059669','#047857','#065f46'][i % 5] }))} />
           </div>
@@ -356,12 +354,13 @@ export default function AdminPage() {
     const [q, setQ] = useState("");
     const filtered = users.filter((u) => (u.name + u.email + u.role).toLowerCase().includes(q.toLowerCase()));
     return (
-      <div className="max-w-7xl mx-auto px-6 py-8 space-y-6">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className="text-xl font-semibold">Manage Users</h3>
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search users" className="px-3 py-2.5 rounded-xl border border-emerald-900/20" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search users" className="px-3 py-2.5 rounded-xl border border-emerald-900/20 w-full sm:w-auto" />
         </div>
-        <div className="overflow-auto rounded-xl border border-emerald-900/10 bg-white shadow">
+        {/* Desktop Table */}
+        <div className="hidden md:block overflow-x-auto rounded-xl border border-emerald-900/10 bg-white shadow">
           <table className="min-w-full text-sm">
             <thead className="bg-emerald-50/60">
               <tr className="text-left">
@@ -395,6 +394,29 @@ export default function AdminPage() {
             </tbody>
           </table>
         </div>
+        {/* Mobile Cards */}
+        <div className="md:hidden space-y-3">
+          {filtered.map((u) => (
+            <div key={u.id} className="rounded-xl border border-emerald-900/10 bg-white shadow p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <div className="font-semibold text-emerald-900">{u.name || u.email}</div>
+                  <div className="text-sm text-emerald-800/80">{u.email}</div>
+                  <div className="text-sm text-emerald-800/80">{u.phone}</div>
+                  <div className="mt-1 flex items-center gap-2">
+                    <span className="px-2 py-1 rounded-full text-xs bg-emerald-100 text-emerald-800">{u.role}</span>
+                    <span className={`px-2 py-1 rounded-full text-xs ${u.status === "active" ? "bg-green-100 text-green-800" : "bg-red-100 text-red-800"}`}>{u.status}</span>
+                  </div>
+                </div>
+                <div className="flex flex-col gap-2 min-w-[120px]">
+                  <button onClick={() => promoteDemote(u.id)} className="px-3 py-2 rounded-lg border border-emerald-900/20 text-sm">{u.role === "admin" ? "Demote" : "Promote"}</button>
+                  <button onClick={() => toggleBlockUser(u.id)} className={`px-3 py-2 rounded-lg text-sm ${u.status === "active" ? "bg-red-50 text-red-700 border border-red-200" : "bg-green-50 text-green-700 border border-green-200"}`}>{u.status === "active" ? "Block" : "Unblock"}</button>
+                  <button onClick={() => deleteUser(u.id)} className="px-3 py-2 rounded-lg bg-emerald-600 text-white text-sm">Delete</button>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
     );
   }
@@ -402,7 +424,7 @@ export default function AdminPage() {
   function CategoriesTab() {
     const [newCat, setNewCat] = useState("");
     return (
-      <div className="max-w-7xl mx-auto px-6 py-8 space-y-6">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
         <h3 className="text-xl font-semibold">Manage Categories</h3>
         <div className="flex items-center gap-3">
           <input value={newCat} onChange={(e) => setNewCat(e.target.value)} placeholder="New category" className="px-3 py-2.5 rounded-xl border border-emerald-900/20" />
@@ -424,7 +446,7 @@ export default function AdminPage() {
     const [filter, setFilter] = useState<Dispute["status"] | "all">("all");
     const filtered = disputes.filter((d) => (filter === "all" ? true : d.status === filter));
     return (
-      <div className="max-w-7xl mx-auto px-6 py-8 space-y-6">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
         <div className="flex items-center justify-between">
           <h3 className="text-xl font-semibold">Disputes & Refunds</h3>
           <select value={filter} onChange={(e) => setFilter(e.target.value as Dispute["status"] | "all") } className="px-3 py-2.5 rounded-xl border border-emerald-900/20">
@@ -504,7 +526,7 @@ export default function AdminPage() {
     }
 
     return (
-      <div className="max-w-7xl mx-auto px-6 py-8 space-y-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-8">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div className="rounded-2xl p-6 bg-white shadow border border-emerald-900/10">
             <h3 className="font-semibold mb-3">Support Tickets</h3>
@@ -690,7 +712,7 @@ export default function AdminPage() {
     }, [stopStream]);
 
     return (
-      <div className="max-w-4xl mx-auto px-6 py-8 space-y-6">
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
         <h3 className="text-xl font-semibold">QR Scanner</h3>
 
         <div className="rounded-2xl border border-emerald-900/10 bg-white shadow-sm p-4">

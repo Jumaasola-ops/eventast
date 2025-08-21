@@ -1,80 +1,69 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { ensureBaseTables, getPg } from '../../../../lib/supabase';
+import { NextRequest, NextResponse } from "next/server";
+import { ensureBaseTables, getPg } from "../../../../lib/supabase";
 
-// Upserts a user record into the database and ensures base tables exist.
-// Body: { externalId?: string, email?: string, name?: string, phone?: string, imageUrl?: string, role?: string }
-// Returns: { user: {...} }
+// POST body: { externalId?: string, email?: string, name?: string, imageUrl?: string }
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json().catch(() => ({} as Record<string, unknown>));
-    const externalId = typeof body.externalId === 'string' ? body.externalId : undefined;
-    const email = typeof body.email === 'string' ? body.email : undefined;
-    const name = typeof body.name === 'string' ? body.name : undefined;
-    const phone = typeof body.phone === 'string' ? body.phone : undefined;
-    const imageUrl = typeof body.imageUrl === 'string' ? body.imageUrl : undefined;
-    const role = typeof body.role === 'string' ? body.role : undefined;
+    const body = (await req.json().catch(() => ({}))) as {
+      externalId?: string;
+      email?: string;
+      name?: string;
+      imageUrl?: string;
+    };
 
-    if (!email && !externalId) {
-      return NextResponse.json({ error: 'email or externalId is required' }, { status: 400 });
-    }
+    const externalId = body.externalId ? String(body.externalId) : null;
+    const email = body.email ? String(body.email) : null;
+    const name = body.name ? String(body.name) : null;
+    const imageUrl = body.imageUrl ? String(body.imageUrl) : null;
 
     await ensureBaseTables();
     const pg = getPg();
-    if (!pg) {
-      return NextResponse.json({ error: 'Database not configured' }, { status: 500 });
-    }
+    if (!pg) return NextResponse.json({ error: "Database not configured" }, { status: 500 });
 
     await pg.connect();
     try {
-      // Prefer upsert by email when provided (unique constraint), otherwise fallback to externalId lookup
+      // Prefer upsert by email when available; otherwise insert/update by external_id fallback
+      let res;
       if (email) {
-        const res = await pg.query(
-          `insert into users (external_id, email, name, phone, image_url, role)
-           values ($1, $2, $3, $4, $5, coalesce($6, 'attendee'))
+        res = await pg.query(
+          `insert into users (external_id, email, name, image_url)
+           values ($1, $2, $3, $4)
            on conflict (email) do update set
              external_id = excluded.external_id,
              name = excluded.name,
-             phone = excluded.phone,
              image_url = excluded.image_url,
-             role = coalesce(excluded.role, users.role),
              updated_at = now()
-           returning id, created_at, updated_at, external_id, email, name, phone, image_url, role`,
-          [externalId ?? null, email, name ?? null, phone ?? null, imageUrl ?? null, role ?? null]
+           returning id, created_at, updated_at, external_id, email, name, phone, image_url, role, coalesce(status,'active') as status`,
+          [externalId, email, name, imageUrl]
         );
-        const user = res.rows[0];
-        return NextResponse.json({ user }, { status: 200 });
-      }
-
-      // No email: try to find existing by external_id, else insert
-      const found = await pg.query(`select id, created_at, updated_at, external_id, email, name, phone, image_url, role from users where external_id = $1 limit 1`, [externalId]);
-      if (found.rowCount && found.rows[0]) {
-        const row = found.rows[0];
+      } else if (externalId) {
+        // No email: try update-first by external_id; if not found, insert a new row with null email
         const upd = await pg.query(
-          `update users set
-             name = coalesce($2, name),
-             phone = coalesce($3, phone),
-             image_url = coalesce($4, image_url),
-             role = coalesce($5, role),
-             updated_at = now()
-           where id = $1
-           returning id, created_at, updated_at, external_id, email, name, phone, image_url, role`,
-          [row.id, name ?? null, phone ?? null, imageUrl ?? null, role ?? null]
+          `update users set name = coalesce($2, name), image_url = coalesce($3, image_url), updated_at = now()
+           where external_id = $1
+           returning id, created_at, updated_at, external_id, email, name, phone, image_url, role, coalesce(status,'active') as status`,
+          [externalId, name, imageUrl]
         );
-        return NextResponse.json({ user: upd.rows[0] }, { status: 200 });
+        if (upd.rowCount > 0) {
+          res = upd;
+        } else {
+          res = await pg.query(
+            `insert into users (external_id, email, name, image_url)
+             values ($1, $2, $3, $4)
+             returning id, created_at, updated_at, external_id, email, name, phone, image_url, role, coalesce(status,'active') as status`,
+            [externalId, null, name, imageUrl]
+          );
+        }
+      } else {
+        return NextResponse.json({ error: "externalId or email required" }, { status: 400 });
       }
 
-      const ins = await pg.query(
-        `insert into users (external_id, email, name, phone, image_url, role)
-         values ($1, $2, $3, $4, $5, coalesce($6, 'attendee'))
-         returning id, created_at, updated_at, external_id, email, name, phone, image_url, role`,
-        [externalId ?? null, null, name ?? null, phone ?? null, imageUrl ?? null, role ?? null]
-      );
-      return NextResponse.json({ user: ins.rows[0] }, { status: 201 });
+      return NextResponse.json({ user: res.rows[0] }, { status: 200 });
     } finally {
       await pg.end();
     }
   } catch (e: unknown) {
-    const msg = e instanceof Error ? e.message : 'Failed to sync user';
+    const msg = e instanceof Error ? e.message : "User sync error";
     return NextResponse.json({ error: msg }, { status: 500 });
   }
 }
