@@ -1,29 +1,15 @@
 "use client";
-import { useEffect, useState } from 'react';
 
 export default function Categories() {
-  const [categories, setCategories] = useState<string[]>([]);
-  const [loading, setLoading] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    (async () => {
-      setLoading(true);
-      try {
-        const res = await fetch('/api/admin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'listCategories' })});
-        const json = await res.json();
-        if (!res.ok) throw new Error(json?.error || 'Failed to load categories');
-        if (active) setCategories((json.categories || []).map((c: { name: string }) => String(c.name)));
-      } catch {
-        // ignore
-      } finally {
-        if (active) setLoading(false);
-      }
-    })();
-    return () => { active = false; };
-  }, []);
-
-  const list = categories.length ? categories : loading ? [] : ['General'];
+  // Static categories with their descriptions
+  const categoryData = [
+    { name: "Music", description: "Discover music events" },
+    { name: "Business", description: "Discover business events" },
+    { name: "Technology", description: "Discover technology events" },
+    { name: "Sports", description: "Discover sports events" },
+    { name: "Religious", description: "Discover religious events" },
+    { name: "Online", description: "Discover online events" },
+  ];
 
   return (
     <section className="w-full">
@@ -33,13 +19,13 @@ export default function Categories() {
         </h2>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6 lg:gap-8">
-          {list.map((c) => (
-            <div key={c} className="rounded-2xl bg-emerald-50/80 p-4 sm:p-6 shadow-sm hover:shadow-md transition-shadow duration-200 cursor-pointer group">
+          {categoryData.map((category) => (
+            <div key={category.name} className="rounded-2xl bg-emerald-50/80 p-4 sm:p-6 shadow-sm hover:shadow-md transition-shadow duration-200 cursor-pointer group">
               <h3 className="text-base sm:text-lg lg:text-xl font-semibold text-emerald-800 group-hover:text-emerald-700 transition-colors duration-200">
-                {c}
+                {category.name}
               </h3>
               <p className="text-sm text-emerald-600 mt-2 group-hover:text-emerald-500 transition-colors duration-200">
-                Discover {c.toLowerCase()} events
+                {category.description}
               </p>
             </div>
           ))}
