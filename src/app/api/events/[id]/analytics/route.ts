@@ -88,18 +88,24 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ id: st
       [id]
     );
 
+    type TimeRow = { day: string; tickets: number; revenue: number };
+    type TierRow = { tier: string; tickets: number; revenue: number };
+    type PMRow = { method: string; count: number; revenue: number };
+    type DomRow = { domain: string; count: number };
+    type SrcRow = { source: string; count: number };
+
     return NextResponse.json({
       totals: {
         ticketsSold: Number(totalsRow.tickets_sold || 0),
         uniqueBuyers: Number(totalsRow.unique_buyers || 0),
         revenue: Number(totalsRow.revenue || 0),
       },
-      salesOverTime: timeRes.rows.map((r: any) => ({ day: String(r.day), tickets: Number(r.tickets), revenue: Number(r.revenue) })),
-      byTier: tiersRes.rows.map((r: any) => ({ tier: String(r.tier), tickets: Number(r.tickets), revenue: Number(r.revenue) })),
-      paymentMethods: pmRes.rows.map((r: any) => ({ method: String(r.method), count: Number(r.count), revenue: Number(r.revenue) })),
-      emailDomains: domRes.rows.map((r: any) => ({ domain: String(r.domain), count: Number(r.count) })),
+      salesOverTime: timeRes.rows.map((r: TimeRow) => ({ day: String(r.day), tickets: Number(r.tickets), revenue: Number(r.revenue) })),
+      byTier: tiersRes.rows.map((r: TierRow) => ({ tier: String(r.tier), tickets: Number(r.tickets), revenue: Number(r.revenue) })),
+      paymentMethods: pmRes.rows.map((r: PMRow) => ({ method: String(r.method), count: Number(r.count), revenue: Number(r.revenue) })),
+      emailDomains: domRes.rows.map((r: DomRow) => ({ domain: String(r.domain), count: Number(r.count) })),
       checkins: { total: Number(chkRow.total_attendees || 0), checkedIn: Number(chkRow.checked_in || 0) },
-      sources: srcRes.rows.map((r: any) => ({ source: String(r.source), count: Number(r.count) })),
+      sources: srcRes.rows.map((r: SrcRow) => ({ source: String(r.source), count: Number(r.count) })),
     });
   } catch (e: unknown) {
     const msg = e instanceof Error ? e.message : 'Failed to compute analytics';

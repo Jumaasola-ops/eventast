@@ -199,19 +199,7 @@ export default function AdminPage() {
   }, []);
 
   // Derived analytics
-  const revenueByCategory = useMemo(
-    () => [
-      { label: "Music", value: 12800, color: "#10b981" },
-      { label: "Tech", value: 8300, color: "#34d399" },
-      { label: "Sports", value: 5600, color: "#059669" },
-      { label: "Business", value: 4200, color: "#047857" },
-    ],
-    []
-  );
-  const totalRevenue = revenueByCategory.reduce((s, x) => s + x.value, 0);
-  const weeklyTraffic = [1200, 1450, 990, 1600, 2000, 1840, 2300, 2500, 2100, 2700, 3000, 2900];
-  const bookingsByCategory = [320, 210, 165, 120, 95, 75];
-
+  
   // Handlers
 
   async function toggleBlockUser(uidStr: string) {

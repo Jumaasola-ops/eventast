@@ -175,7 +175,7 @@ export async function POST(req: NextRequest) {
                 return total > 0 ? refunded / total : 0;
               })(),
             },
-            bookingsByCategory: byCat.rows.map((r: any) => ({ category: String(r.category), tickets: Number(r.tickets) })),
+            bookingsByCategory: byCat.rows.map((r: { category: string; tickets: number }) => ({ category: String(r.category), tickets: Number(r.tickets) })),
           });
         }
 

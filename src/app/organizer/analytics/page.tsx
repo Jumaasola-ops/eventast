@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { InsightsRounded, GroupRounded, AttachMoneyRounded, ConfirmationNumberRounded, TrendingUpRounded } from '@mui/icons-material';
+import { GroupRounded, AttachMoneyRounded, ConfirmationNumberRounded, TrendingUpRounded } from '@mui/icons-material';
 
 // Simple chart components (SVG)
 function LineChart({ data, width = 600, height = 160, color = '#10b981' }: { data: number[]; width?: number; height?: number; color?: string }) {
@@ -74,7 +74,16 @@ export default function OrganizerAnalyticsPage() {
   const eventId = search.get('eventId') || '';
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [data, setData] = useState<any | null>(null);
+  type AnalyticsPayload = {
+    totals: { ticketsSold: number; uniqueBuyers: number; revenue: number };
+    salesOverTime: { day: string; tickets: number; revenue: number }[];
+    byTier: { tier: string; tickets: number; revenue: number }[];
+    paymentMethods: { method: string; count: number; revenue: number }[];
+    emailDomains: { domain: string; count: number }[];
+    checkins: { total: number; checkedIn: number };
+    sources: { source: string; count: number }[];
+  };
+  const [data, setData] = useState<AnalyticsPayload | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -97,10 +106,10 @@ export default function OrganizerAnalyticsPage() {
     return () => { cancelled = true; };
   }, [eventId]);
 
-  const dailyTickets = useMemo(() => (data?.salesOverTime ?? []).map((d: any) => Number(d.tickets)), [data]);
-  const dailyRevenue = useMemo(() => (data?.salesOverTime ?? []).map((d: any) => Number(d.revenue)), [data]);
-  const tierLabels = useMemo(() => (data?.byTier ?? []).map((t: any) => String(t.tier)), [data]);
-  const tierTickets = useMemo(() => (data?.byTier ?? []).map((t: any) => Number(t.tickets)), [data]);
+  const dailyTickets = useMemo(() => (data?.salesOverTime ?? []).map((d) => Number(d.tickets)), [data]);
+  const dailyRevenue = useMemo(() => (data?.salesOverTime ?? []).map((d) => Number(d.revenue)), [data]);
+  const tierLabels = useMemo(() => (data?.byTier ?? []).map((t) => String(t.tier)), [data]);
+  const tierTickets = useMemo(() => (data?.byTier ?? []).map((t) => Number(t.tickets)), [data]);
 
   return (
     <div className="min-h-screen bg-[--background] text-[--foreground]">
@@ -172,7 +181,7 @@ export default function OrganizerAnalyticsPage() {
               </div>
               <div className="rounded-2xl p-6 bg-white shadow border border-emerald-900/10">
                 <h3 className="font-semibold mb-3">Payment Methods</h3>
-                <PieChart slices={(data.paymentMethods || []).map((m: any, i: number) => ({ label: m.method, value: m.count, color: ['#10b981','#34d399','#059669','#047857','#065f46'][i % 5] }))} />
+                <PieChart slices={(data.paymentMethods || []).map((m, i: number) => ({ label: m.method, value: m.count, color: ['#10b981','#34d399','#059669','#047857','#065f46'][i % 5] }))} />
               </div>
             </div>
 
@@ -180,7 +189,7 @@ export default function OrganizerAnalyticsPage() {
               <div className="rounded-2xl p-6 bg-white shadow border border-emerald-900/10">
                 <h3 className="font-semibold mb-3">Top Email Domains</h3>
                 <ul className="text-sm space-y-2">
-                  {(data.emailDomains || []).map((d: any) => (
+                  {(data.emailDomains || []).map((d) => (
                     <li key={d.domain} className="flex items-center justify-between">
                       <span className="text-emerald-900/90">{d.domain}</span>
                       <span className="text-emerald-700/80">{d.count}</span>
@@ -191,7 +200,7 @@ export default function OrganizerAnalyticsPage() {
               <div className="rounded-2xl p-6 bg-white shadow border border-emerald-900/10">
                 <h3 className="font-semibold mb-3">Sources</h3>
                 <ul className="text-sm space-y-2">
-                  {(data.sources || []).map((s: any) => (
+                  {(data.sources || []).map((s) => (
                     <li key={s.source} className="flex items-center justify-between">
                       <span className="text-emerald-900/90">{s.source}</span>
                       <span className="text-emerald-700/80">{s.count}</span>

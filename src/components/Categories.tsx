@@ -13,7 +13,7 @@ export default function Categories() {
         const res = await fetch('/api/admin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'listCategories' })});
         const json = await res.json();
         if (!res.ok) throw new Error(json?.error || 'Failed to load categories');
-        if (active) setCategories((json.categories || []).map((c: any) => String(c.name)));
+        if (active) setCategories((json.categories || []).map((c: { name: string }) => String(c.name)));
       } catch {
         // ignore
       } finally {
