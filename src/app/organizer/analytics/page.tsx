@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { GroupRounded, AttachMoneyRounded, ConfirmationNumberRounded, TrendingUpRounded } from '@mui/icons-material';
 
@@ -69,7 +69,7 @@ function PieChart({ slices }: { slices: { label: string; value: number; color: s
   );
 }
 
-export default function OrganizerAnalyticsPage() {
+function AnalyticsClient() {
   const search = useSearchParams();
   const eventId = search.get('eventId') || '';
   const [loading, setLoading] = useState(false);
@@ -213,5 +213,13 @@ export default function OrganizerAnalyticsPage() {
         )}
       </main>
     </div>
+  );
+}
+
+export default function OrganizerAnalyticsPage() {
+  return (
+    <Suspense fallback={<div className="max-w-7xl mx-auto px-6 py-8">Loading…</div>}>
+      <AnalyticsClient />
+    </Suspense>
   );
 }
