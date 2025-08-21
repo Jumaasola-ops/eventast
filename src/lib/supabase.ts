@@ -67,6 +67,7 @@ export async function ensureBaseTables() {
       alter table bookings_index add column if not exists payment_method text;
       alter table bookings_index add column if not exists payment_status text;
       alter table bookings_index add column if not exists payment_reference text;
+      alter table users add column if not exists status text default 'active';
     `);
 
     // Payment sessions to correlate gateway callbacks to pending bookings
@@ -138,6 +139,17 @@ export async function ensureBaseTables() {
         created_at timestamptz not null default now(),
         title text,
         message text
+      );
+
+      -- Waitlists for sold-out events
+      create table if not exists waitlists (
+        id uuid primary key default gen_random_uuid(),
+        created_at timestamptz not null default now(),
+        event_id uuid not null,
+        email text not null,
+        name text,
+        notified boolean not null default false,
+        notified_at timestamptz
       );
     `);
   } finally {

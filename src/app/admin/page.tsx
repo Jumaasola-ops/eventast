@@ -32,29 +32,13 @@ type Dispute = {
   createdAt: string;
 };
 
-// Mock Data
-
-const initialUsers: User[] = [
-  { id: "u1", name: "Alice Johnson", email: "alice@google.com", phone: "+155555501", role: "organizer", status: "active" },
-  { id: "u2", name: "Bob Smith", email: "bob@yahoo.com", phone: "+155555502", role: "attendee", status: "active" },
-  { id: "u3", name: "Carol Davis", email: "carol@microsoft.com", phone: "+155555503", role: "organizer", status: "blocked" },
-  { id: "u4", name: "David Kim", email: "david@google.com", phone: "+155555504", role: "attendee", status: "active" },
-];
-
-const initialCategories: Category[] = [
-  { id: "c1", name: "Music" },
-  { id: "c2", name: "Business" },
-  { id: "c3", name: "Technology" },
-  { id: "c4", name: "Sports" },
-  { id: "c5", name: "Religious" },
-  { id: "c6", name: "Online" },
-];
-
-const initialDisputes: Dispute[] = [
-  { id: "d1", userId: "u2", orderId: "o1001", reason: "Event cancelled", amount: 89, status: "open", createdAt: new Date(Date.now() - 86400000 * 2).toISOString() },
-  { id: "d2", userId: "u1", orderId: "o1002", reason: "Duplicate charge", amount: 149, status: "pending", createdAt: new Date(Date.now() - 86400000 * 5).toISOString() },
-  { id: "d3", userId: "u4", orderId: "o1003", reason: "Wrong ticket tier", amount: 25, status: "resolved", createdAt: new Date(Date.now() - 86400000 * 8).toISOString() },
-];
+// Live-backed admin state fetchers
+async function adminApi<T>(action: string, params?: Record<string, unknown>): Promise<T> {
+  const res = await fetch('/api/admin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, params }) });
+  const json = await res.json();
+  if (!res.ok) throw new Error(json?.error || 'Admin API error');
+  return json as T;
+}
 
 // Simple utils
 
@@ -186,9 +170,33 @@ export default function AdminPage() {
   // Admin data state
   const [tab, setTab] = useState<"users" | "categories" | "disputes" | "analytics" | "support">("analytics");
 
-  const [users, setUsers] = useState<User[]>(initialUsers);
-  const [categoryList, setCategoryList] = useState<Category[]>(initialCategories);
-  const [disputes, setDisputes] = useState<Dispute[]>(initialDisputes);
+  const [users, setUsers] = useState<User[]>([]);
+  const [categoryList, setCategoryList] = useState<Category[]>([]);
+  const [disputes, setDisputes] = useState<Dispute[]>([]);
+  const [platformStats, setPlatformStats] = useState<{ totals: { bookings: number; revenue: number; refundRate: number }; bookingsByCategory: { category: string; tickets: number }[] } | null>(null);
+
+  // Load initial data
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const [{ users }, { categories }, { disputes }, stats] = await Promise.all([
+          adminApi<{ users: any[] }>('listUsers'),
+          adminApi<{ categories: any[] }>('listCategories'),
+          adminApi<{ disputes: any[] }>('listDisputes', { status: 'all' }),
+          adminApi<any>('platformAnalytics').catch(() => null),
+        ]);
+        if (!active) return;
+        setUsers((users || []).map((u: any) => ({ id: String(u.id), name: String(u.name || ''), email: String(u.email || ''), phone: String(u.phone || ''), role: (u.role || 'attendee') as UserRole, status: (u.status || 'active') as 'active'|'blocked' })));
+        setCategoryList((categories || []).map((c: any) => ({ id: String(c.id), name: String(c.name) })));
+        setDisputes((disputes || []).map((d: any) => ({ id: String(d.id), userId: String(d.user_email || ''), orderId: String(d.order_code || ''), reason: String(d.reason || ''), amount: Number(d.amount || 0), status: (d.status || 'open') as Dispute['status'], createdAt: String(d.created_at) })));
+        setPlatformStats(stats);
+      } catch (e) {
+        console.error(e);
+      }
+    })();
+    return () => { active = false; };
+  }, []);
 
   // Derived analytics
   const revenueByCategory = useMemo(
@@ -206,36 +214,55 @@ export default function AdminPage() {
 
   // Handlers
 
-  function toggleBlockUser(uidStr: string) {
-    setUsers((prev) => prev.map((u) => (u.id === uidStr ? { ...u, status: u.status === "active" ? "blocked" : "active" } : u)));
+  async function toggleBlockUser(uidStr: string) {
+    const u = users.find((x) => x.id === uidStr);
+    const next = u?.status === 'active' ? 'blocked' : 'active';
+    try {
+      await adminApi('updateUser', { id: uidStr, status: next });
+      setUsers((prev) => prev.map((u) => (u.id === uidStr ? { ...u, status: next as any } : u)));
+    } catch {}
   }
-  function promoteDemote(uidStr: string) {
-    setUsers((prev) =>
-      prev.map((u) =>
-        u.id === uidStr
-          ? { ...u, role: u.role === "organizer" ? "admin" : u.role === "admin" ? "organizer" : u.role }
-          : u
-      )
-    );
+  async function promoteDemote(uidStr: string) {
+    const u = users.find((x) => x.id === uidStr);
+    const next: UserRole = u?.role === 'admin' ? 'organizer' : 'admin';
+    try {
+      await adminApi('updateUser', { id: uidStr, role: next });
+      setUsers((prev) => prev.map((u) => (u.id === uidStr ? { ...u, role: next } : u)));
+    } catch {}
   }
-  function deleteUser(uidStr: string) {
-    setUsers((prev) => prev.filter((u) => u.id !== uidStr));
+  async function deleteUser(uidStr: string) {
+    try {
+      await adminApi('deleteUser', { id: uidStr });
+      setUsers((prev) => prev.filter((u) => u.id !== uidStr));
+    } catch {}
   }
 
-  function addCategory(name: string) {
+  async function addCategory(name: string) {
     const trimmed = name.trim();
     if (!trimmed) return;
-    setCategoryList((prev) => [...prev, { id: uid("cat"), name: trimmed }]);
+    try {
+      const { category } = await adminApi<{ category: { id: string; name: string } | null }>('addCategory', { name: trimmed });
+      if (category) setCategoryList((prev) => [...prev, { id: String(category.id), name: String(category.name) }]);
+    } catch {}
   }
-  function renameCategory(id: string, name: string) {
-    setCategoryList((prev) => prev.map((c) => (c.id === id ? { ...c, name } : c)));
+  async function renameCategory(id: string, name: string) {
+    try {
+      const { category } = await adminApi<{ category: { id: string; name: string } }>('renameCategory', { id, name });
+      setCategoryList((prev) => prev.map((c) => (c.id === id ? { ...c, name: String(category.name) } : c)));
+    } catch {}
   }
-  function removeCategory(id: string) {
-    setCategoryList((prev) => prev.filter((c) => c.id !== id));
+  async function removeCategory(id: string) {
+    try {
+      await adminApi('removeCategory', { id });
+      setCategoryList((prev) => prev.filter((c) => c.id !== id));
+    } catch {}
   }
 
-  function setDisputeStatus(id: string, status: Dispute["status"]) {
-    setDisputes((prev) => prev.map((d) => (d.id === id ? { ...d, status } : d)));
+  async function setDisputeStatus(id: string, status: Dispute["status"]) {
+    try {
+      await adminApi('updateDispute', { id, status });
+      setDisputes((prev) => prev.map((d) => (d.id === id ? { ...d, status } : d)));
+    } catch {}
   }
 
   // UI building blocks
@@ -287,46 +314,33 @@ export default function AdminPage() {
   function AnalyticsTab() {
     return (
       <div className="max-w-7xl mx-auto px-6 py-8 space-y-8">
-        {/* KPI Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="rounded-xl p-5 bg-white shadow border border-emerald-900/10">
             <div className="text-sm text-emerald-700/80">Total Bookings</div>
-            <div className="text-2xl font-bold mt-1">8,420</div>
-            <div className="text-xs text-emerald-700/70 mt-1">+12% vs last month</div>
+            <div className="text-2xl font-bold mt-1">{platformStats?.totals.bookings ?? '—'}</div>
           </div>
           <div className="rounded-xl p-5 bg-white shadow border border-emerald-900/10">
             <div className="text-sm text-emerald-700/80">Revenue</div>
-            <div className="text-2xl font-bold mt-1">{formatCurrency(totalRevenue)}</div>
-            <div className="text-xs text-emerald-700/70 mt-1">+7% vs last month</div>
-          </div>
-          <div className="rounded-xl p-5 bg-white shadow border border-emerald-900/10">
-            <div className="text-sm text-emerald-700/80">Traffic</div>
-            <div className="text-2xl font-bold mt-1">54,200</div>
-            <div className="text-xs text-emerald-700/70 mt-1">+5% vs last month</div>
+            <div className="text-2xl font-bold mt-1">{platformStats ? formatCurrency(platformStats.totals.revenue) : '—'}</div>
           </div>
           <div className="rounded-xl p-5 bg-white shadow border border-emerald-900/10">
             <div className="text-sm text-emerald-700/80">Refund Rate</div>
-            <div className="text-2xl font-bold mt-1">1.8%</div>
-            <div className="text-xs text-emerald-700/70 mt-1">-0.2% vs last month</div>
+            <div className="text-2xl font-bold mt-1">{platformStats ? `${Math.round((platformStats.totals.refundRate || 0) * 1000) / 10}%` : '—'}</div>
+          </div>
+          <div className="rounded-xl p-5 bg-white shadow border border-emerald-900/10">
+            <div className="text-sm text-emerald-700/80">Users</div>
+            <div className="text-2xl font-bold mt-1">{users.length}</div>
           </div>
         </div>
 
-        {/* Charts */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div className="rounded-2xl p-6 bg-white shadow border border-emerald-900/10">
-            <div className="flex items-center justify-between">
-              <h3 className="font-semibold">Traffic (weekly)</h3>
-              <span className="text-sm text-emerald-700/80">visits</span>
-            </div>
-            <LineChart data={weeklyTraffic} />
+            <h3 className="font-semibold mb-3">Bookings by category</h3>
+            <BarChart data={(platformStats?.bookingsByCategory ?? []).map((x) => x.tickets)} labels={(platformStats?.bookingsByCategory ?? []).map((x) => x.category)} />
           </div>
           <div className="rounded-2xl p-6 bg-white shadow border border-emerald-900/10">
-            <h3 className="font-semibold mb-3">Bookings by category</h3>
-            <BarChart data={bookingsByCategory} labels={["Music", "Tech", "Sports", "Business", "Religious", "Online"]} />
-          </div>
-          <div className="rounded-2xl p-6 bg-white shadow border border-emerald-900/10 lg:col-span-2">
-            <h3 className="font-semibold mb-4">Revenue split</h3>
-            <PieChart slices={revenueByCategory} />
+            <h3 className="font-semibold mb-3">Revenue split</h3>
+            <PieChart slices={(platformStats?.bookingsByCategory ?? []).map((x, i) => ({ label: x.category, value: x.tickets, color: ['#10b981','#34d399','#059669','#047857','#065f46'][i % 5] }))} />
           </div>
         </div>
       </div>
@@ -443,22 +457,45 @@ export default function AdminPage() {
 
   function SupportTab() {
     const [tickets, setTickets] = useState(
-      [
-        { id: uid("tkt"), name: "Jane", email: "jane@example.com", subject: "Cannot download ticket", status: "open" },
-        { id: uid("tkt"), name: "Mike", email: "mike@example.com", subject: "Refund request", status: "open" },
-      ] as { id: string; name: string; email: string; subject: string; status: "open" | "closed" }[]
+      [] as { id: string; name: string | null; email: string | null; subject: string; status: "open" | "closed" }[]
     );
     const [announcement, setAnnouncement] = useState({ title: "", message: "" });
     const [sentCount, setSentCount] = useState(0);
+    const [loading, setLoading] = useState(false);
+    const [error, setError] = useState<string | null>(null);
 
-    function closeTicket(id: string) {
-      setTickets((prev) => prev.map((t) => (t.id === id ? { ...t, status: "closed" } : t)));
+    useEffect(() => {
+      let active = true;
+      (async () => {
+        try {
+          setLoading(true); setError(null);
+          const { tickets } = await adminApi<{ tickets: any[] }>('listSupportTickets');
+          if (!active) return;
+          setTickets((tickets || []).map((t: any) => ({ id: String(t.id), name: t.name ? String(t.name) : null, email: t.email ? String(t.email) : null, subject: String(t.subject || ''), status: (t.status || 'open') as 'open' | 'closed' })));
+        } catch (e: unknown) {
+          if (!active) return;
+          setError(e instanceof Error ? e.message : 'Failed to load tickets');
+        } finally {
+          if (active) setLoading(false);
+        }
+      })();
+      return () => { active = false; };
+    }, []);
+
+    async function closeTicket(id: string) {
+      try {
+        await adminApi('closeSupportTicket', { id });
+        setTickets((prev) => prev.map((t) => (t.id === id ? { ...t, status: 'closed' } : t)));
+      } catch {}
     }
 
-    function sendAnnouncement() {
+    async function sendAnnouncement() {
       if (!announcement.title.trim() || !announcement.message.trim()) return;
-      setSentCount((n) => n + 1);
-      setAnnouncement({ title: "", message: "" });
+      try {
+        await adminApi('createAnnouncement', { title: announcement.title.trim(), message: announcement.message.trim() });
+        setSentCount((n) => n + 1);
+        setAnnouncement({ title: '', message: '' });
+      } catch {}
     }
 
     return (
