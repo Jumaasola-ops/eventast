@@ -1,5 +1,5 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
-import { Pool } from 'pg';
+import pg from 'pg';
 
 // Resolve Supabase clients (optional; null when not configured)
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL || '';
@@ -15,7 +15,7 @@ export const supabaseAdmin: SupabaseClient | null = (SUPABASE_URL && SUPABASE_SE
   : null;
 
 // Postgres connection (optional; null when not configured)
-let cachedPool: Pool | null | undefined;
+let cachedPool: pg.Pool | null | undefined;
 
 function getConnectionString(): string | null {
   const candidates = [
@@ -29,22 +29,22 @@ function getConnectionString(): string | null {
   return (candidates.find(Boolean) as string | undefined) || null;
 }
 
-export function getPg(): Pool | null {
+export function getPg(): pg.Pool | null {
   if (cachedPool !== undefined) return cachedPool;
   const conn = getConnectionString();
   if (!conn) {
     cachedPool = null;
     return cachedPool;
   }
-  cachedPool = new Pool({ connectionString: conn, ssl: getSslOption(conn) });
+  cachedPool = new pg.Pool({ connectionString: conn, ssl: getSslOption(conn) });
   return cachedPool;
 }
 
-function getSslOption(conn: string) {
+function getSslOption(conn: string): any | undefined {
   // Enable SSL in common managed Postgres environments unless explicitly disabled
   const shouldEnable = /amazonaws|supabase|render|fly\.io|neon|timescaledb|heroku/i.test(conn);
-  if (!shouldEnable) return undefined as unknown as { rejectUnauthorized?: boolean };
-  return { rejectUnauthorized: false } as { rejectUnauthorized?: boolean };
+  if (!shouldEnable) return undefined;
+  return { rejectUnauthorized: false };
 }
 
 // Ensure base tables exist. No-ops if no Postgres connection is configured.
