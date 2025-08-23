@@ -1,0 +1,235 @@
+import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { Pool } from 'pg';
+
+// Resolve Supabase clients (optional; null when not configured)
+const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL || '';
+const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || '';
+const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_KEY || '';
+
+export const supabase: SupabaseClient | null = (SUPABASE_URL && SUPABASE_ANON_KEY)
+  ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+  : null;
+
+export const supabaseAdmin: SupabaseClient | null = (SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY)
+  ? createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
+  : null;
+
+// Postgres connection (optional; null when not configured)
+let cachedPool: Pool | null | undefined;
+
+function getConnectionString(): string | null {
+  const candidates = [
+    process.env.DATABASE_URL,
+    process.env.POSTGRES_URL,
+    process.env.POSTGRES_PRISMA_URL,
+    process.env.SUPABASE_DB_URL,
+    process.env.SUPABASE_POSTGRES_URL,
+    process.env.PG_CONNECTION_STRING,
+  ];
+  return (candidates.find(Boolean) as string | undefined) || null;
+}
+
+export function getPg(): Pool | null {
+  if (cachedPool !== undefined) return cachedPool;
+  const conn = getConnectionString();
+  if (!conn) {
+    cachedPool = null;
+    return cachedPool;
+  }
+  cachedPool = new Pool({ connectionString: conn, ssl: getSslOption(conn) });
+  return cachedPool;
+}
+
+function getSslOption(conn: string) {
+  // Enable SSL in common managed Postgres environments unless explicitly disabled
+  const shouldEnable = /amazonaws|supabase|render|fly\.io|neon|timescaledb|heroku/i.test(conn);
+  if (!shouldEnable) return undefined as unknown as { rejectUnauthorized?: boolean };
+  return { rejectUnauthorized: false } as { rejectUnauthorized?: boolean };
+}
+
+// Ensure base tables exist. No-ops if no Postgres connection is configured.
+export async function ensureBaseTables(): Promise<void> {
+  const pg = getPg();
+  if (!pg) return;
+  const client = await pg.connect();
+  try {
+    await client.query('begin');
+
+    // UUID support
+    await client.query('CREATE EXTENSION IF NOT EXISTS "pgcrypto"');
+
+    // events table (used via Supabase client). Keep schema minimal and flexible.
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS events (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        created_at timestamptz NOT NULL DEFAULT now(),
+        title text NOT NULL,
+        date date NOT NULL,
+        time text NULL,
+        venue text NOT NULL,
+        category text NULL,
+        banner_url text NULL,
+        description text NULL,
+        organizer text NULL,
+        contact text NULL,
+        capacity integer NULL,
+        tickets jsonb NULL
+      )
+    `);
+
+    // Global bookings index (fast lookups by code and analytics)
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS bookings_index (
+        code text PRIMARY KEY,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        event_id text NOT NULL,
+        user_email text NOT NULL,
+        user_name text NULL,
+        tier text NOT NULL,
+        price numeric NOT NULL,
+        quantity integer NOT NULL,
+        total numeric NOT NULL,
+        payment_method text NULL,
+        payment_status text NULL,
+        payment_reference text NULL
+      )
+    `);
+    await client.query('CREATE INDEX IF NOT EXISTS bookings_index_event_id_idx ON bookings_index (event_id)');
+    await client.query('CREATE INDEX IF NOT EXISTS bookings_index_user_email_idx ON bookings_index (user_email)');
+
+    // Payment sessions (for external payment providers)
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS payments_sessions (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NOT NULL DEFAULT now(),
+        event_id text NOT NULL,
+        user_email text NOT NULL,
+        user_name text NULL,
+        tier text NOT NULL,
+        price numeric NOT NULL,
+        quantity integer NOT NULL,
+        total numeric NOT NULL,
+        payment_method text NOT NULL,
+        status text NOT NULL,
+        provider_reference text NULL,
+        authorization_url text NULL,
+        metadata jsonb NULL
+      )
+    `);
+    await client.query('CREATE INDEX IF NOT EXISTS payments_sessions_event_id_idx ON payments_sessions (event_id)');
+
+    // Lightweight users/profile store
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS users (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NOT NULL DEFAULT now(),
+        external_id text NULL,
+        email text NOT NULL,
+        name text NULL,
+        phone text NULL,
+        image_url text NULL,
+        role text NULL,
+        status text NULL
+      )
+    `);
+    await client.query('CREATE UNIQUE INDEX IF NOT EXISTS users_email_idx ON users (email)');
+
+    // Categories
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS categories (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        created_at timestamptz NOT NULL DEFAULT now(),
+        name text NOT NULL UNIQUE
+      )
+    `);
+
+    // Disputes & refunds
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS disputes (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        created_at timestamptz NOT NULL DEFAULT now(),
+        user_email text NOT NULL,
+        order_code text NOT NULL,
+        reason text NULL,
+        amount numeric NOT NULL DEFAULT 0,
+        status text NOT NULL DEFAULT 'open'
+      )
+    `);
+    await client.query('CREATE INDEX IF NOT EXISTS disputes_user_email_idx ON disputes (user_email)');
+
+    // Support tickets / engagement
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS support_tickets (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NOT NULL DEFAULT now(),
+        name text NULL,
+        email text NULL,
+        subject text NOT NULL,
+        status text NOT NULL DEFAULT 'open'
+      )
+    `);
+
+    await client.query('commit');
+  } catch (e) {
+    await client.query('rollback');
+    throw e;
+  } finally {
+    client.release();
+  }
+}
+
+// Ensure per-event tables exist for bookings and attendees
+export async function ensurePerEventTables(eventId: string): Promise<void> {
+  const pg = getPg();
+  if (!pg) return;
+  const safeId = String(eventId).replace(/[^a-zA-Z0-9_-]/g, '');
+  const bookingsTable = `e_${safeId}_bookings`;
+  const attendeesTable = `e_${safeId}_attendees`;
+
+  const client = await pg.connect();
+  try {
+    await client.query('begin');
+
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS ${bookingsTable} (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        created_at timestamptz NOT NULL DEFAULT now(),
+        user_email text NOT NULL,
+        user_name text NULL,
+        tier text NOT NULL,
+        price numeric NOT NULL,
+        quantity integer NOT NULL,
+        total numeric NOT NULL,
+        code text NOT NULL,
+        status text NOT NULL,
+        payment_method text NULL,
+        payment_status text NULL,
+        payment_reference text NULL
+      )
+    `);
+    await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS ${bookingsTable}_code_idx ON ${bookingsTable} (code)`);
+
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS ${attendeesTable} (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        created_at timestamptz NOT NULL DEFAULT now(),
+        user_email text NOT NULL,
+        user_name text NULL,
+        code text NOT NULL,
+        checked_in boolean NOT NULL DEFAULT false,
+        checkin_time timestamptz NULL
+      )
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS ${attendeesTable}_code_idx ON ${attendeesTable} (code)`);
+
+    await client.query('commit');
+  } catch (e) {
+    await client.query('rollback');
+    throw e;
+  } finally {
+    client.release();
+  }
+}
