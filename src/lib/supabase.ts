@@ -15,7 +15,7 @@ export const supabaseAdmin: SupabaseClient | null = (SUPABASE_URL && SUPABASE_SE
   : null;
 
 // Postgres connection (optional; null when not configured)
-let cachedPool: pg.Pool | null | undefined;
+let cachedPool: any | null | undefined;
 
 function getConnectionString(): string | null {
   const candidates = [
@@ -29,7 +29,7 @@ function getConnectionString(): string | null {
   return (candidates.find(Boolean) as string | undefined) || null;
 }
 
-export function getPg(): pg.Pool | null {
+export function getPg(): any | null {
   if (cachedPool !== undefined) return cachedPool;
   const conn = getConnectionString();
   if (!conn) {
