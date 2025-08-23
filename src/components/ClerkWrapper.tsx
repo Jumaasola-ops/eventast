@@ -18,8 +18,18 @@ function SyncUser() {
   return null;
 }
 
+function hasValidClerkKey(key: string | undefined): boolean {
+  if (!key) return false;
+  return /^pk_(test|live)_/.test(key) && key !== "pk_test_dummy";
+}
+
 export default function ClerkWrapper({ children }: { children: React.ReactNode }) {
-  const publishableKey = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY ?? "pk_test_dummy";
+  const publishableKey = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY;
+
+  if (!hasValidClerkKey(publishableKey)) {
+    return <>{children}</>;
+  }
+
   return (
     <ClerkProvider publishableKey={publishableKey}>
       <SyncUser />
