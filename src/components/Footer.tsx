@@ -50,7 +50,7 @@ export default function Footer() {
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 text-sm text-emerald-100/90 flex flex-col items-center gap-4">
           <div className="text-center">
             <div>© 2025 EventAST — All rights reserved.</div>
-            <div className="mt-1 text-xs sm:text-sm">Developed and Managed by AsolaSMART-Tech Inc</div>
+            <div className="mt-1 text-xs sm:text-sm"><a href="https://asola-smarttech.vercel.app/" className="hover:underline transition-colors duration-200">Developed and Managed by AsolaSMART-Tech Inc</a></div>
           </div>
           <div className="flex items-center gap-4">
             <a href="#" aria-label="Instagram" className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 transition-colors">

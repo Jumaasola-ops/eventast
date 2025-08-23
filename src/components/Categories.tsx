@@ -9,6 +9,8 @@ export default function Categories() {
     { name: "Sports", description: "Discover sports events" },
     { name: "Religious", description: "Discover religious events" },
     { name: "Online", description: "Discover online events" },
+    { name: "Politics", description: "Discover political events"},
+
   ];
 
   return (
