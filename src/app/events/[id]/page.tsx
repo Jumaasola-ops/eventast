@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import Image from "next/image";
-import { SignedIn, SignedOut, SignInButton } from "@clerk/nextjs";
+import { SignInButton, useUser } from "@clerk/nextjs";
 
 type ApiEvent = {
   id: string;
@@ -29,6 +29,7 @@ export default function EventDetailPage() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [method, setMethod] = useState<'paystack' | 'mpesa'>('paystack');
   const [phone, setPhone] = useState('');
+  const { user, isSignedIn } = useUser();
 
   useEffect(() => {
     let mounted = true;
@@ -57,6 +58,15 @@ export default function EventDetailPage() {
   useEffect(() => {
     if (tickets.length && !tier) setTier(tickets[0].name);
   }, [tickets, tier]);
+
+  // Prefill name/email when user is signed in
+  useEffect(() => {
+    if (!isSignedIn || !user) return;
+    const email = user.primaryEmailAddress?.emailAddress || user.emailAddresses?.[0]?.emailAddress;
+    if (email) setEmail(email);
+    const name = user.fullName || [user.firstName, user.lastName].filter(Boolean).join(' ');
+    if (name) setName(name);
+  }, [isSignedIn, user]);
 
   async function book() {
     if (!event) return;
@@ -139,8 +149,8 @@ export default function EventDetailPage() {
             <div>
               <label className="block text-sm font-medium">Tier</label>
               <select value={tier} onChange={(e) => setTier(e.target.value)} className="mt-1 w-full px-3 py-2 rounded-lg border border-gray-200">
-                {tickets.map((t) => (
-                  <option key={t.name} value={t.name}>{t.name} — ${t.price}</option>
+                {tickets.map((t, idx) => (
+                  <option key={`${t.name}-${idx}`} value={t.name}>{t.name} — ${t.price}</option>
                 ))}
               </select>
             </div>
@@ -162,15 +172,18 @@ export default function EventDetailPage() {
               </div>
             )}
           </div>
-          <div className="mt-4 flex items-center gap-3">
-            <SignedIn>
-              <button onClick={book} disabled={submitting || !email || !tier || (method === 'mpesa' && !phone)} className={`px-4 py-2 rounded-lg text-white ${submitting ? 'bg-emerald-600/50' : 'bg-emerald-600 hover:opacity-95'}`}>{submitting ? 'Processing…' : 'Proceed to Pay'}</button>
-            </SignedIn>
-            <SignedOut>
-              <SignInButton mode="modal">
-                <button className="px-4 py-2 rounded-lg bg-emerald-600 text-white">Book Now</button>
-              </SignInButton>
-            </SignedOut>
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <button onClick={book} disabled={submitting || !email || !tier || (method === 'mpesa' && !phone)} className={`px-4 py-2 rounded-lg text-white ${submitting ? 'bg-emerald-600/50' : 'bg-emerald-600 hover:opacity-95'}`}>{submitting ? 'Processing…' : 'Proceed to Pay'}</button>
+
+            {/* Allow optional sign-in for users who prefer to sign in before booking */}
+            {!isSignedIn && (
+              <div className="flex items-center gap-2">
+                <span className="text-sm text-gray-600">or</span>
+                <SignInButton mode="modal">
+                  <button className="px-4 py-2 rounded-lg bg-emerald-600 text-white">Sign in</button>
+                </SignInButton>
+              </div>
+            )}
             {submitError && <span className="text-sm text-red-600">{submitError}</span>}
           </div>
         </div>

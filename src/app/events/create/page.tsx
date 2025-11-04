@@ -3,7 +3,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { SignedIn, SignedOut, SignInButton } from "@clerk/nextjs";
+import { SignedIn, SignedOut, SignInButton, useUser } from "@clerk/nextjs";
 
 // ---- Ticket Tier Editor ----------------------------------------------------
 function TicketTierEditor({
@@ -39,9 +39,9 @@ function TicketTierEditor({
               />
             </div>
             <div>
-              <label className="text-xs font-medium text-emerald-800/80">Price (USD)</label>
+              <label className="text-xs font-medium text-emerald-800/80">Price (KES)</label>
               <div className="mt-1 relative">
-                <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-emerald-700/80">$</span>
+                <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-emerald-700/80">KES</span>
                 <input
                   className="pl-7 w-full px-3 py-2 rounded-lg border border-gray-200 bg-white/95"
                   placeholder="0.00"
@@ -92,6 +92,7 @@ type Category = (typeof CATEGORY_OPTIONS)[number];
 
 export default function CreateEventPage() {
   const router = useRouter();
+  const { user } = useUser();
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState<Category | "">("");
   const [bannerUrl, setBannerUrl] = useState("");
@@ -163,7 +164,7 @@ export default function CreateEventPage() {
     setPublishError(null);
     setPublishing(true);
     try {
-      const payload = {
+  const payload = {
         title: title.trim(),
         category: category || undefined,
         bannerUrl: bannerUrl || undefined,
@@ -172,7 +173,8 @@ export default function CreateEventPage() {
         venue: venue.trim(),
         capacity: capacity ? Number(capacity) : undefined,
         description: description || undefined,
-        organizer: organizer || undefined,
+  // store the organizer as the signed-in user's Clerk id when available
+  organizer: user?.id || organizer || undefined,
         contact: contact || undefined,
         tickets: tiers.map((t) => ({ name: t.name || "General", price: t.price || "0" })),
       };
