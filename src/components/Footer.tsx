@@ -41,7 +41,7 @@ export default function Footer() {
             <ul className="space-y-2 text-sm text-emerald-100">
               <li className="pt-1 text-emerald-100/90">Address: Nairobi, Kenya</li>
               <li><a href="tel:+254740532260" className="hover:underline transition-colors duration-200">+254 740 532260</a></li>
-              <li><a href="mailto:asolasmarttech@hotmail.com" className="hover:underline transition-colors duration-200">asolasmarttech@hotmail.com</a></li>
+              <li><a href="mailto:asolasmarttech@hotmail.com" className="hover:underline transition-colors duration-200">info@eventast.co.ke</a></li>
               <li className="pt-1"><Link href="/terms" className="hover:underline transition-colors duration-200">Terms of Service</Link></li>
               <li><Link href="/privacy" className="hover:underline transition-colors duration-200">Privacy Policy</Link></li>
             </ul>
