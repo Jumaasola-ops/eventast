@@ -68,7 +68,7 @@ function extractCodeFromText(text: string): string | null {
 
 // Lightweight Charts (SVG)
 
-function LineChart({ data, width = 520, height = 160, color = "#10b981" }: { data: number[]; width?: number; height?: number; color?: string }) {
+function _LineChart({ data, width = 520, height = 160, color = "#10b981" }: { data: number[]; width?: number; height?: number; color?: string }) {
   const max = Math.max(...data, 1);
   const stepX = width / Math.max(data.length - 1, 1);
   const points = data
@@ -488,8 +488,8 @@ export default function AdminPage() {
     );
     const [announcement, setAnnouncement] = useState({ title: "", message: "" });
     const [sentCount, setSentCount] = useState(0);
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+    const [_loading, setLoading] = useState(false);
+    const [_error, setError] = useState<string | null>(null);
 
     useEffect(() => {
       let active = true;

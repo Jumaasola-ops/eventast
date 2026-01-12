@@ -2,6 +2,9 @@ import Link from "next/link";
 import { Instagram, Facebook, Twitter } from "lucide-react";
 
 export default function Footer() {
+  // Use a static year or hydration-safe approach
+  const currentYear = new Date().getFullYear();
+  
   return (
     <footer className="mt-16 bg-emerald-900 text-white">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
@@ -49,20 +52,19 @@ export default function Footer() {
       <div className="border-t border-emerald-800/60">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 text-sm text-emerald-100/90 flex flex-col items-center gap-4">
           <div className="text-center">
-            <div>© {new Date().getFullYear()} EventAST — All rights reserved.</div>
+            <div>© {currentYear} EventAST — All rights reserved.</div>
             <div className="mt-1 text-xs sm:text-sm"><a href="https://asola-smarttech.vercel.app/" className="hover:underline transition-colors duration-200">Developed and Managed by AsolaSMART-Tech Inc</a></div>
           </div>
           <div className="flex items-center gap-4">
-            <a href="#" aria-label="Instagram" className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 transition-colors">
+            <button aria-label="Instagram" className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 transition-colors">
               <Instagram size={16} />
-            </a>
-            <a href="#" aria-label="Facebook" className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 transition-colors">
+            </button>
+            <button aria-label="Facebook" className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 transition-colors">
               <Facebook size={16} />
-            </a>
-            <a href="#" aria-label="X" className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 transition-colors">
+            </button>
+            <button aria-label="X" className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 transition-colors">
               <Twitter size={16} />
-            </a>
-            
+            </button>
           </div>
         </div>
       </div>

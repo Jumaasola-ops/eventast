@@ -15,15 +15,50 @@ export default function Dashboard() {
   const [isCreator, setIsCreator] = useState<boolean | null>(null);
   const [displayEmail, setDisplayEmail] = useState('');
   const [initials, setInitials] = useState('U');
+  const [isLoading, setIsLoading] = useState(true);
   const router = useRouter();
 
   useEffect(() => {
-    const email = localStorage.getItem('userEmail') || '';
-    const name = localStorage.getItem('userName') || email;
+    setIsLoading(true);
+    const email = typeof window !== 'undefined' ? localStorage.getItem('userEmail') || '' : '';
+    const name = typeof window !== 'undefined' ? localStorage.getItem('userName') || email : email;
     setDisplayEmail(email);
     const letters = String(name).split(/\s+/).map(s => s[0]).filter(Boolean).slice(0,2).join('').toUpperCase();
     setInitials(letters || 'U');
-  }, []);
+
+    // Check if user is logged in
+    if (!email) {
+      setIsCreator(false);
+      setIsLoading(false);
+      return;
+    }
+
+    // Fetch events and check whether the user is the organizer (creator)
+    const abort = new AbortController();
+    (async () => {
+      try {
+        const res = await fetch('/api/events', { signal: abort.signal });
+        if (!res.ok) {
+          setIsCreator(false);
+          setIsLoading(false);
+          return;
+        }
+        const json = await res.json();
+        const events: any[] = Array.isArray(json?.events) ? json.events : [];
+        const userId = typeof window !== 'undefined' ? localStorage.getItem('userId') || '' : '';
+        // Match by organizer field
+        const matches = events.filter((e) => e.organizer === userId || e.organizer === email || e.organizer === displayEmail);
+        setIsCreator(matches.length > 0);
+      } catch (err) {
+        if ((err as any)?.name === 'AbortError') return;
+        setIsCreator(false);
+      } finally {
+        setIsLoading(false);
+      }
+    })();
+
+    return () => abort.abort();
+  }, [displayEmail]);
 
   const tabs = [
     { id: 'bookings', label: 'My Bookings', icon: <CalendarMonthRounded fontSize="small" /> },
@@ -47,40 +82,8 @@ export default function Dashboard() {
     }
   };
 
-  useEffect(() => {
-    // Check if user is logged in
-    const userEmail = localStorage.getItem('userEmail');
-    if (!userEmail) {
-      setIsCreator(false);
-      return;
-    }
-
-    // Fetch events and check whether the user is the organizer (creator)
-    const abort = new AbortController();
-    (async () => {
-      try {
-        const res = await fetch('/api/events', { signal: abort.signal });
-        if (!res.ok) {
-          setIsCreator(false);
-          return;
-        }
-        const json = await res.json();
-        const events: any[] = Array.isArray(json?.events) ? json.events : [];
-        const userId = localStorage.getItem('userId') || '';
-        // Match by organizer field
-        const matches = events.filter((e) => e.organizer === userId || e.organizer === userEmail || e.organizer === displayEmail);
-        setIsCreator(matches.length > 0);
-      } catch (err) {
-        if ((err as any)?.name === 'AbortError') return;
-        setIsCreator(false);
-      }
-    })();
-
-    return () => abort.abort();
-  }, [displayEmail]);
-
   // While we are determining creator status, show a loading state to avoid flashing
-  if (isCreator === null) {
+  if (isCreator === null || isLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <div className="text-center">

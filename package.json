@@ -2,6 +2,7 @@
   "name": "event_ast",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -17,7 +18,7 @@
     "express": "^5.1.0",
     "fs": "^0.0.1-security",
     "lucide-react": "^0.540.0",
-    "next": "15.4.6",
+    "next": "^15.4.6",
     "nodemailer": "^7.0.10",
     "path": "^0.12.7",
     "pdf-lib": "^1.17.1",
