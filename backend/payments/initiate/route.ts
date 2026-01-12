@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { ensureBaseTables, getPg } from '../../../../lib/supabase';
-import { getSiteUrl, mpesaStkPush, normalizePhoneKE, paystackInitialize } from '../../../../lib/payments';
+import { ensureBaseTables, getPg } from '@/lib/supabase';
+import { getSiteUrl, mpesaStkPush, normalizePhoneKE, paystackInitialize } from '@/lib/payments';
 
 export async function POST(req: NextRequest) {
   try {

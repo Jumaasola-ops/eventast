@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { listEvents as listMemoryEvents, createEvent as createMemoryEvent } from '../../../lib/db';
-import { supabase, supabaseAdmin, ensureBaseTables, ensurePerEventTables } from '../../../lib/supabase';
+import { listEvents as listMemoryEvents, createEvent as createMemoryEvent } from '@/lib/db';
+import { supabase, supabaseAdmin, ensureBaseTables, ensurePerEventTables } from '@/lib/supabase';
 
 export async function GET() {
   // Prefer Supabase if configured; fallback to in-memory store.

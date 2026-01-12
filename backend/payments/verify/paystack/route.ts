@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { paystackVerify } from '../../../../../lib/payments';
-import { finalizeBookingFromSession } from '../../../../../lib/bookings';
+import { paystackVerify } from '@/lib/payments';
+import { finalizeBookingFromSession } from '@/lib/bookings';
 
 export async function POST(req: NextRequest) {
   try {

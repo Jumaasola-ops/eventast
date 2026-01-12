@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { ensureBaseTables, getPg } from "../../../../lib/supabase";
+import { ensureBaseTables, getPg } from '@/lib/supabase';
 
 // POST body: { externalId?: string, email?: string, name?: string, imageUrl?: string }
 export async function POST(req: NextRequest) {

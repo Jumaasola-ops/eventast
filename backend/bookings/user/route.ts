@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabase, ensureBaseTables, getPg } from '../../../../lib/supabase';
+import { supabase, ensureBaseTables, getPg } from '@/lib/supabase';
 
 type EventRow = {
   id: string;

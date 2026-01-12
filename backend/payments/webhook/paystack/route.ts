@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { verifyPaystackSignature } from '../../../../../lib/payments';
-import { finalizeBookingFromSession } from '../../../../../lib/bookings';
+import { verifyPaystackSignature } from '@/lib/payments';
+import { finalizeBookingFromSession } from '@/lib/bookings';
 
 export async function POST(req: NextRequest) {
   const raw = await req.text();

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getEvent as getMemoryEvent, createBooking as createMemoryBooking } from '../../../lib/db';
-import { sendTicketEmail } from '../../../lib/email';
-import { supabase, ensureBaseTables, ensurePerEventTables, getPg } from '../../../lib/supabase';
+import { getEvent as getMemoryEvent, createBooking as createMemoryBooking } from '@/lib/db';
+import { sendTicketEmail } from '@/lib/email';
+import { supabase, ensureBaseTables, ensurePerEventTables, getPg } from '@/lib/supabase';
 
 function uid(prefix = 'id') {
   return `${prefix}_${Math.random().toString(36).slice(2, 9)}`.toUpperCase();

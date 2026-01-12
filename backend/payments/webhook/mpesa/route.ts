@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { finalizeBookingFromSession } from '../../../../../lib/bookings';
+import { finalizeBookingFromSession } from '@/lib/bookings';
 
 // Safaricom sends JSON callbacks with ResultCode
 export async function POST(req: NextRequest) {

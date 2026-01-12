@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { ensureBaseTables, getPg } from '../../../lib/supabase';
+import { ensureBaseTables, getPg } from '@/lib/supabase';
 
 // Unified Admin API
 // POST body: { action: string, params?: object }
