@@ -33,7 +33,7 @@ export default function EventDetailPage() {
     let mounted = true;
     async function load() {
       try {
-        const res = await fetch(`/api/events/${params.id}`);
+        const res = await fetch(`/backend/events/${params.id}`);
         const isJson = res.headers.get('content-type')?.includes('application/json');
         const json = isJson ? await res.json() : null;
         if (!res.ok) throw new Error(json?.error || "Failed to load event");
@@ -71,7 +71,7 @@ export default function EventDetailPage() {
     setSubmitting(true);
     try {
       const price = tickets.find((t) => t.name === tier)?.price ?? 0;
-      const res = await fetch('/api/payments/initiate', {
+      const res = await fetch('/backend/payments/initiate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

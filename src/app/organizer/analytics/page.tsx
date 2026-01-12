@@ -92,7 +92,7 @@ function AnalyticsClient() {
       setLoading(true);
       setError(null);
       try {
-        const res = await fetch(`/api/events/${encodeURIComponent(eventId)}/analytics`, { cache: 'no-store' });
+        const res = await fetch(`/backend/events/${encodeURIComponent(eventId)}/analytics`, { cache: 'no-store' });
         const json = await res.json();
         if (!res.ok) throw new Error(json?.error || 'Failed to load analytics');
         if (!cancelled) setData(json);

@@ -33,7 +33,7 @@ export default function BookingConfirmationPage() {
     let mounted = true;
     async function load() {
       try {
-        const res = await fetch(`/api/bookings/${code}`);
+        const res = await fetch(`/backend/bookings/${code}`);
         const isJson = res.headers.get('content-type')?.includes('application/json');
         const json = isJson ? await res.json() : null;
         if (!res.ok) throw new Error(json?.error || 'Failed to load booking');

@@ -37,7 +37,7 @@ export default function Dashboard() {
     const abort = new AbortController();
     (async () => {
       try {
-        const res = await fetch('/api/events', { signal: abort.signal });
+        const res = await fetch('/backend/events', { signal: abort.signal });
         if (!res.ok) {
           setIsCreator(false);
           setIsLoading(false);

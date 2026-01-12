@@ -47,7 +47,7 @@ export default function ETickets() {
       setLoading(true);
       setError(null);
       try {
-        const res = await fetch(`/api/bookings/user?email=${encodeURIComponent(email)}`);
+        const res = await fetch(`/backend/bookings/user?email=${encodeURIComponent(email)}`);
         const json = await res.json();
         if (!cancelled) {
           if (!res.ok) throw new Error(json?.error || 'Failed to load tickets');

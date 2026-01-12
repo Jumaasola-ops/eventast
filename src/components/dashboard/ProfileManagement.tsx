@@ -21,7 +21,7 @@ export default function ProfileManagement() {
     try {
       const userId = localStorage.getItem('userId') || '';
       const body = { externalId: userId, email: profile.email, name: profile.name, phone: profile.phone };
-      const res = await fetch('/api/users/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const res = await fetch('/backend/users/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       const json = await res.json();
       if (!res.ok) throw new Error(json?.error || 'Failed to save');
       setMessage('Profile saved');

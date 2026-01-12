@@ -176,7 +176,7 @@ export default function CreateEventPage() {
         contact: contact || undefined,
         tickets: tiers.map((t) => ({ name: t.name || "General", price: t.price || "0" })),
       };
-      const res = await fetch("/api/events", {
+      const res = await fetch("/backend/events", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),

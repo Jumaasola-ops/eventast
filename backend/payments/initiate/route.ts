@@ -58,7 +58,7 @@ export async function POST(req: NextRequest) {
       if (paymentMethod === 'mpesa') {
         if (!phone) return NextResponse.json({ error: 'Phone required for M-Pesa' }, { status: 400 });
         const normalized = normalizePhoneKE(String(phone));
-        const callbackUrl = siteUrl ? `${siteUrl}/api/payments/webhook/mpesa` : `${req.nextUrl.origin}/api/payments/webhook/mpesa`;
+        const callbackUrl = siteUrl ? `${siteUrl}/backend/payments/webhook/mpesa` : `${req.nextUrl.origin}/backend/payments/webhook/mpesa`;
         const { CheckoutRequestID } = await mpesaStkPush({
           amount: total,
           phone: normalized,
