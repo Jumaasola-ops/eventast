@@ -1,28 +1,29 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import MyBookings from '../../components/dashboard/MyBookings';
 import ETickets from '../../components/dashboard/ETickets';
 import PaymentHistory from '../../components/dashboard/PaymentHistory';
 import ProfileManagement from '../../components/dashboard/ProfileManagement';
 import { CalendarMonthRounded, ConfirmationNumberRounded, CreditCardRounded, PersonRounded } from '@mui/icons-material';
-import { useUser } from '@clerk/nextjs';
-import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 
 type DashboardTab = 'bookings' | 'tickets' | 'payments' | 'profile';
 
 export default function Dashboard() {
   const [activeTab, setActiveTab] = useState<DashboardTab>('bookings');
-  const { user, isSignedIn } = useUser();
   const [isCreator, setIsCreator] = useState<boolean | null>(null);
+  const [displayEmail, setDisplayEmail] = useState('');
+  const [initials, setInitials] = useState('U');
   const router = useRouter();
-  const displayEmail = user?.primaryEmailAddress?.emailAddress || user?.emailAddresses?.[0]?.emailAddress || '';
-  const initials = (() => {
-    const name = user?.fullName || [user?.firstName, user?.lastName].filter(Boolean).join(' ') || displayEmail;
+
+  useEffect(() => {
+    const email = localStorage.getItem('userEmail') || '';
+    const name = localStorage.getItem('userName') || email;
+    setDisplayEmail(email);
     const letters = String(name).split(/\s+/).map(s => s[0]).filter(Boolean).slice(0,2).join('').toUpperCase();
-    return letters || 'U';
-  })();
+    setInitials(letters || 'U');
+  }, []);
 
   const tabs = [
     { id: 'bookings', label: 'My Bookings', icon: <CalendarMonthRounded fontSize="small" /> },
@@ -47,13 +48,14 @@ export default function Dashboard() {
   };
 
   useEffect(() => {
-    // If not signed in, show sign-in UI (do not fetch).
-    if (!isSignedIn) {
+    // Check if user is logged in
+    const userEmail = localStorage.getItem('userEmail');
+    if (!userEmail) {
       setIsCreator(false);
       return;
     }
 
-    // Fetch events and check whether the signed-in user is the organizer (creator)
+    // Fetch events and check whether the user is the organizer (creator)
     const abort = new AbortController();
     (async () => {
       try {
@@ -64,9 +66,9 @@ export default function Dashboard() {
         }
         const json = await res.json();
         const events: any[] = Array.isArray(json?.events) ? json.events : [];
-        // Match by organizer field. We store organizer as the creator's Clerk user id when publishing.
-        // Use `displayEmail` (derived from Clerk user) instead of `user.email` which doesn't exist on the Clerk UserResource type.
-        const matches = events.filter((e) => e.organizer === user?.id || e.organizer === user?.primaryEmailAddress?.emailAddress || e.organizer === displayEmail);
+        const userId = localStorage.getItem('userId') || '';
+        // Match by organizer field
+        const matches = events.filter((e) => e.organizer === userId || e.organizer === userEmail || e.organizer === displayEmail);
         setIsCreator(matches.length > 0);
       } catch (err) {
         if ((err as any)?.name === 'AbortError') return;
@@ -75,7 +77,7 @@ export default function Dashboard() {
     })();
 
     return () => abort.abort();
-  }, [isSignedIn, user, displayEmail]);
+  }, [displayEmail]);
 
   // While we are determining creator status, show a loading state to avoid flashing
   if (isCreator === null) {
@@ -90,7 +92,8 @@ export default function Dashboard() {
 
   // If we know user is not a creator, show a helpful call-to-action instead of the dashboard
   if (isCreator === false) {
-    if (!isSignedIn) {
+    const userEmail = localStorage.getItem('userEmail');
+    if (!userEmail) {
       // not signed in: show sign in CTA
       return (
         <div className="min-h-screen flex items-center justify-center">
@@ -146,7 +149,7 @@ export default function Dashboard() {
             </div>
             <div className="flex items-center space-x-4">
               <div className="text-right">
-                <p className="text-sm font-medium text-gray-900">{isSignedIn ? 'Welcome back!' : 'Welcome'}</p>
+                <p className="text-sm font-medium text-gray-900">Welcome back!</p>
                 <p className="text-sm text-gray-500">{displayEmail || 'Not signed in'}</p>
               </div>
               <div className="h-10 w-10 bg-green-600 rounded-full flex items-center justify-center">

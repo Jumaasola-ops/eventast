@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useUser } from '@clerk/nextjs';
 import { ReceiptLongRounded, FileDownloadRounded } from '@mui/icons-material';
 
 type PaymentRow = {
@@ -14,7 +13,6 @@ type PaymentRow = {
 };
 
 export default function PaymentHistory() {
-  const { user } = useUser();
   const [rows, setRows] = useState<PaymentRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -22,7 +20,7 @@ export default function PaymentHistory() {
   useEffect(() => {
     let cancelled = false;
     async function load() {
-      const email = user?.primaryEmailAddress?.emailAddress;
+      const email = localStorage.getItem('userEmail');
       if (!email) return;
       setLoading(true);
       setError(null);
@@ -59,7 +57,7 @@ export default function PaymentHistory() {
     }
     load();
     return () => { cancelled = true; };
-  }, [user?.primaryEmailAddress?.emailAddress]);
+  }, []);
 
   return (
     <div className="space-y-6">

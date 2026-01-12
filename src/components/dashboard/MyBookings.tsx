@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Image from 'next/image';
-import { useUser } from '@clerk/nextjs';
 import { CalendarTodayRounded, PlaceRounded, ConfirmationNumberRounded, AttachMoneyRounded } from '@mui/icons-material';
 
 type ApiBooking = {
@@ -32,7 +31,6 @@ type ApiBooking = {
 type Filter = 'all' | 'upcoming' | 'past';
 
 export default function MyBookings() {
-  const { user } = useUser();
   const [filter, setFilter] = useState<Filter>('all');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,11 +39,11 @@ export default function MyBookings() {
   useEffect(() => {
     let cancelled = false;
     async function load() {
-      if (!user?.primaryEmailAddress?.emailAddress) return;
+      const email = localStorage.getItem('userEmail');
+      if (!email) return;
       setLoading(true);
       setError(null);
       try {
-        const email = user.primaryEmailAddress.emailAddress;
         const res = await fetch(`/api/bookings/user?email=${encodeURIComponent(email)}`);
         const json = await res.json();
         if (!cancelled) {
@@ -60,7 +58,7 @@ export default function MyBookings() {
     }
     load();
     return () => { cancelled = true; };
-  }, [user?.primaryEmailAddress?.emailAddress]);
+  }, []);
 
   const now = Date.now();
   const enriched = useMemo(() => {

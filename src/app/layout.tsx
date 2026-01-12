@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from "next";
-import ClerkWrapper from "../components/ClerkWrapper";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import Navigation from "../components/Navigation";
@@ -36,20 +35,13 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <ClerkWrapper>
-      <html lang="en">
-        <head>
-          <link rel="icon" href="/favicon.ico" />
-          <link rel="shortcut icon" href="/favicon.ico" />
-          <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-        </head>
-        <body
-          className={`${geistSans.variable} ${geistMono.variable} antialiased`}
-        >
-          <Navigation />
-          {children}
-        </body>
-      </html>
-    </ClerkWrapper>
+    <html lang="en">
+      <body
+        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
+      >
+        <Navigation />
+        {children}
+      </body>
+    </html>
   );
 }

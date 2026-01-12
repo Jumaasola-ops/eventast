@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, useRef, useCallback } from "react";
+import { useEffect, useState, useRef, useCallback } from "react";
 import Link from "next/link";
 import { InsightsRounded, GroupRounded, LocalOfferRounded, GavelRounded, ChatRounded, QrCode2Rounded } from "@mui/icons-material";
 import type { ReactNode } from "react";
@@ -495,7 +495,8 @@ export default function AdminPage() {
       let active = true;
       (async () => {
         try {
-          setLoading(true); setError(null);
+          setLoading(true); 
+          setError(null);
           const { tickets } = await adminApi<{ tickets: any[] }>('listSupportTickets');
           if (!active) return;
           setTickets((tickets || []).map((t: any) => ({ id: String(t.id), name: t.name ? String(t.name) : null, email: t.email ? String(t.email) : null, subject: String(t.subject || ''), status: (t.status || 'open') as 'open' | 'closed' })));

@@ -1,6 +1,6 @@
-import { clerkMiddleware } from '@clerk/nextjs/server';
-
-export default clerkMiddleware();
+export default function middleware() {
+  // Middleware placeholder
+}
 
 export const config = {
   matcher: [

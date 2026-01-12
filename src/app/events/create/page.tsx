@@ -3,7 +3,6 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { SignedIn, SignedOut, SignInButton, useUser } from "@clerk/nextjs";
 
 // ---- Ticket Tier Editor ----------------------------------------------------
 function TicketTierEditor({
@@ -92,7 +91,6 @@ type Category = (typeof CATEGORY_OPTIONS)[number];
 
 export default function CreateEventPage() {
   const router = useRouter();
-  const { user } = useUser();
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState<Category | "">("");
   const [bannerUrl, setBannerUrl] = useState("");
@@ -114,7 +112,7 @@ export default function CreateEventPage() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    // Clerk auth gating handled via UI; no local storage redirect
+    // Check user is authenticated
   }, [router]);
 
   // Derived values
@@ -164,6 +162,7 @@ export default function CreateEventPage() {
     setPublishError(null);
     setPublishing(true);
     try {
+  const userId = localStorage.getItem('userId') || '';
   const payload = {
         title: title.trim(),
         category: category || undefined,
@@ -173,8 +172,7 @@ export default function CreateEventPage() {
         venue: venue.trim(),
         capacity: capacity ? Number(capacity) : undefined,
         description: description || undefined,
-  // store the organizer as the signed-in user's Clerk id when available
-  organizer: user?.id || organizer || undefined,
+  organizer: userId || organizer || undefined,
         contact: contact || undefined,
         tickets: tiers.map((t) => ({ name: t.name || "General", price: t.price || "0" })),
       };
@@ -196,16 +194,6 @@ export default function CreateEventPage() {
 
   return (
     <div className="min-h-screen bg-[--background] text-[--foreground]">
-      <SignedOut>
-        <div className="max-w-md mx-auto px-6 py-16 text-center space-y-4">
-          <h2 className="text-xl font-semibold">Sign in to create an event</h2>
-          <p className="text-sm text-emerald-800/80">You need an account to publish events.</p>
-          <SignInButton mode="modal" forceRedirectUrl="/events/create">
-            <button className="px-5 py-2.5 rounded-xl bg-emerald-600 text-white font-semibold">Sign in</button>
-          </SignInButton>
-        </div>
-      </SignedOut>
-      <SignedIn>
       {/* Top Hero */}
       <header className="w-full bg-gradient-to-b from-emerald-700 to-emerald-600 text-white">
         <div className="max-w-6xl mx-auto px-6 py-10 sm:py-14">
@@ -577,7 +565,6 @@ export default function CreateEventPage() {
           </section>
         </aside>
       </div>
-      </SignedIn>
     </div>
   );
 }

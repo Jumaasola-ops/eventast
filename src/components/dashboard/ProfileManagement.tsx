@@ -2,26 +2,25 @@
 
 import { PersonRounded, SaveRounded } from '@mui/icons-material';
 import { useEffect, useState } from 'react';
-import { useUser } from '@clerk/nextjs';
 
 export default function ProfileManagement() {
-  const { user } = useUser();
   const [profile, setProfile] = useState({ name: '', email: '', phone: '' });
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    const email = user?.primaryEmailAddress?.emailAddress || user?.emailAddresses?.[0]?.emailAddress || '';
-    const name = user?.fullName || [user?.firstName, user?.lastName].filter(Boolean).join(' ') || '';
+    const email = localStorage.getItem('userEmail') || '';
+    const name = localStorage.getItem('userName') || '';
     const phone = '';
     setProfile({ name, email, phone });
-  }, [user?.primaryEmailAddress?.emailAddress, user?.emailAddresses, user?.fullName, user?.firstName, user?.lastName]);
+  }, []);
 
   async function save() {
     setSaving(true);
     setMessage(null);
     try {
-      const body = { externalId: user?.id, email: profile.email, name: profile.name, phone: profile.phone };
+      const userId = localStorage.getItem('userId') || '';
+      const body = { externalId: userId, email: profile.email, name: profile.name, phone: profile.phone };
       const res = await fetch('/api/users/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       const json = await res.json();
       if (!res.ok) throw new Error(json?.error || 'Failed to save');

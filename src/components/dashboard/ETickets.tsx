@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useUser } from '@clerk/nextjs';
 import { QrCode2Rounded, DownloadRounded, VisibilityRounded } from '@mui/icons-material';
 import Link from 'next/link';
 
@@ -36,7 +35,6 @@ function formatDate(date: string, time?: string | null) {
 }
 
 export default function ETickets() {
-  const { user } = useUser();
   const [data, setData] = useState<ApiBooking[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -44,7 +42,7 @@ export default function ETickets() {
   useEffect(() => {
     let cancelled = false;
     async function load() {
-      const email = user?.primaryEmailAddress?.emailAddress;
+      const email = localStorage.getItem('userEmail');
       if (!email) return;
       setLoading(true);
       setError(null);
@@ -63,7 +61,7 @@ export default function ETickets() {
     }
     load();
     return () => { cancelled = true; };
-  }, [user?.primaryEmailAddress?.emailAddress]);
+  }, []);
 
   return (
     <div className="space-y-6">
