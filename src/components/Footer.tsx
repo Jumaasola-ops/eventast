@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Instagram, Facebook, Twitter } from "lucide-react";
+import { Instagram, Facebook, Twitter, MapPin, Phone, Mail } from "lucide-react";
 
 export default function Footer() {
   // Use a static year or hydration-safe approach
@@ -39,9 +39,9 @@ export default function Footer() {
           <div>
             <h4 className="text-lg font-semibold mb-3">Contact &amp; Legal</h4>
             <ul className="space-y-2 text-sm text-emerald-100">
-              <li className="pt-1 text-emerald-100/90">Address: Nairobi, Kenya</li>
-              <li><a href="tel:+254740532260" className="hover:underline transition-colors duration-200">+254 740 532260</a></li>
-              <li><a href="mailto:asolasmarttech@hotmail.com" className="hover:underline transition-colors duration-200">info@eventast.co.ke</a></li>
+              <li className="pt-1 text-emerald-100/90 flex items-center gap-2"><MapPin size={16} /> Address: Nairobi, Kenya</li>
+              <li className="flex items-center gap-2"><Phone size={16} /> <a href="tel:+254740532260" className="hover:underline transition-colors duration-200">+254 740 532260</a></li>
+              <li className="flex items-center gap-2"><Mail size={16} /> <a href="mailto:asolasmarttech@hotmail.com" className="hover:underline transition-colors duration-200">info@eventast.co.ke</a></li>
               <li className="pt-1"><Link href="/terms" className="hover:underline transition-colors duration-200">Terms of Service</Link></li>
               <li><Link href="/privacy" className="hover:underline transition-colors duration-200">Privacy Policy</Link></li>
             </ul>
