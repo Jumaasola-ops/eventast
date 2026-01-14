@@ -71,7 +71,7 @@ export default function EventDetailPage() {
     setSubmitting(true);
     try {
       const price = tickets.find((t) => t.name === tier)?.price ?? 0;
-      const res = await fetch('/backend/payments/initiate', {
+      const res = await fetch('/api/payments/initiate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

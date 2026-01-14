@@ -15,7 +15,7 @@ function PaystackReturnInner() {
     }
     async function finalize() {
       try {
-        const res = await fetch('/backend/payments/verify/paystack', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reference }) });
+        const res = await fetch('/api/payments/verify/paystack', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reference }) });
         const json = await res.json();
         const code = json?.booking?.code as string | undefined;
         if (code) {

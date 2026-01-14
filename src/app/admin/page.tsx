@@ -35,7 +35,7 @@ type Dispute = {
 
 // Live-backed admin state fetchers
 async function adminApi<T>(action: string, params?: Record<string, unknown>): Promise<T> {
-  const res = await fetch('/backend/admin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, params }) });
+  const res = await fetch('/api/admin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, params }) });
   const json = await res.json();
   if (!res.ok) throw new Error(json?.error || 'Admin API error');
   return json as T;

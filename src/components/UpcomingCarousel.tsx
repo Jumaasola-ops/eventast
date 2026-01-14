@@ -33,7 +33,7 @@ export default function UpcomingCarousel() {
     let isMounted = true;
     async function load() {
       try {
-        const res = await fetch("/backend/events", { cache: "no-store" });
+        const res = await fetch("/api/events", { cache: "no-store" });
         const isJson = res.headers.get("content-type")?.includes("application/json");
         const json = isJson ? await res.json() : null;
         if (!res.ok) throw new Error(json?.error || "Failed to load events");

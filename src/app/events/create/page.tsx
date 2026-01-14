@@ -131,10 +131,16 @@ export default function CreateEventPage() {
   const handleBannerFile = (f?: File) => {
     if (!f) {
       setBannerPreview(null);
+      setBannerUrl("");
       return;
     }
-    const url = URL.createObjectURL(f);
-    setBannerPreview(url);
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const base64String = reader.result as string;
+      setBannerUrl(base64String);
+      setBannerPreview(base64String);
+    };
+    reader.readAsDataURL(f);
   };
 
   const onDrop: React.DragEventHandler<HTMLLabelElement> = (e) => {
@@ -162,21 +168,35 @@ export default function CreateEventPage() {
     setPublishError(null);
     setPublishing(true);
     try {
-  const userId = localStorage.getItem('userId') || '';
-  const payload = {
+      let finalBannerUrl = bannerUrl;
+
+      // Upload base64 image if present
+      if (bannerUrl && bannerUrl.startsWith('data:image/')) {
+        const uploadRes = await fetch('/api/upload', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ image: bannerUrl }),
+        });
+        const uploadJson = await uploadRes.json();
+        if (!uploadRes.ok) throw new Error(uploadJson?.error || 'Failed to upload image');
+        finalBannerUrl = uploadJson.url;
+      }
+
+      const userId = localStorage.getItem('userId') || '';
+      const payload = {
         title: title.trim(),
         category: category || undefined,
-        bannerUrl: bannerUrl || undefined,
+        bannerUrl: finalBannerUrl || undefined,
         date,
         time,
         venue: venue.trim(),
         capacity: capacity ? Number(capacity) : undefined,
         description: description || undefined,
-  organizer: userId || organizer || undefined,
+        organizer: userId || organizer || undefined,
         contact: contact || undefined,
         tickets: tiers.map((t) => ({ name: t.name || "General", price: t.price || "0" })),
       };
-      const res = await fetch("/backend/events", {
+      const res = await fetch("/api/events", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
