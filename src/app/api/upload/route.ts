@@ -3,6 +3,9 @@ import { supabase, ensureStorageBucket } from '@/lib/supabase';
 
 export async function POST(req: NextRequest) {
   try {
+    // Ensure storage bucket exists
+    await ensureStorageBucket();
+    
     if (!supabase) {
       // If Supabase Storage isn't available, return the base64 URL directly
       const { image } = await req.json() as { image?: string };

@@ -7,11 +7,15 @@ export async function GET() {
   if (supabase) {
     try {
       const { data, error } = await supabase.from('events').select('*').order('date', { ascending: true });
-      if (error) throw error;
+      if (error) {
+        console.error('[GET /api/events] Supabase error:', error.message, error.details);
+        throw error;
+      }
       return NextResponse.json({ events: data ?? [] });
     } catch (e: unknown) {
       const message = e instanceof Error ? e.message : 'Failed to fetch events';
       console.error('[GET /api/events] Error:', message);
+      console.log('[GET /api/events] Falling back to in-memory store');
       // Fallback to in-memory if Supabase fails
       return NextResponse.json({ events: listMemoryEvents() });
     }
