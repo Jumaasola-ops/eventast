@@ -55,7 +55,7 @@ function SignUpForm() {
           </div>
           <div>
             <label className="block text-sm font-medium">Email</label>
-            <input value={email} onChange={(e) => setEmail(e.target.value)} type="email" className="mt-1 w-full px-3 py-2 rounded-lg border border-gray-200" placeholder="you@example.com" />
+            <input value={email} onChange={(e) => setEmail(e.target.value)} type="email" className="mt-1 w-full px-3 py-2 rounded-lg border border-gray-200" placeholder="asola@example.com" />
           </div>
           <div>
             <label className="block text-sm font-medium">Password</label>

@@ -37,7 +37,11 @@ type Dispute = {
 async function adminApi<T>(action: string, params?: Record<string, unknown>): Promise<T> {
   const res = await fetch('/api/admin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, params }) });
   const json = await res.json();
-  if (!res.ok) throw new Error(json?.error || 'Admin API error');
+  if (!res.ok) {
+    const errorMsg = json?.error || `HTTP ${res.status}: Admin API error`;
+    console.error(`[adminApi] ${action} failed:`, errorMsg);
+    throw new Error(errorMsg);
+  }
   return json as T;
 }
 
@@ -196,19 +200,31 @@ export default function AdminPage() {
     let active = true;
     (async () => {
       try {
-        const [{ users }, { categories }, { disputes }, stats] = await Promise.all([
+        const results = await Promise.allSettled([
           adminApi<{ users: any[] }>('listUsers'),
           adminApi<{ categories: any[] }>('listCategories'),
           adminApi<{ disputes: any[] }>('listDisputes', { status: 'all' }),
           adminApi<any>('platformAnalytics').catch(() => null),
         ]);
+        
         if (!active) return;
-        setUsers((users || []).map((u: any) => ({ id: String(u.id), name: String(u.name || ''), email: String(u.email || ''), phone: String(u.phone || ''), role: (u.role || 'attendee') as UserRole, status: (u.status || 'active') as 'active'|'blocked' })));
-        setCategoryList((categories || []).map((c: any) => ({ id: String(c.id), name: String(c.name) })));
-        setDisputes((disputes || []).map((d: any) => ({ id: String(d.id), userId: String(d.user_email || ''), orderId: String(d.order_code || ''), reason: String(d.reason || ''), amount: Number(d.amount || 0), status: (d.status || 'open') as Dispute['status'], createdAt: String(d.created_at) })));
-        setPlatformStats(stats);
+        
+        const userData = results[0].status === 'fulfilled' ? results[0].value.users : [];
+        const categoryData = results[1].status === 'fulfilled' ? results[1].value.categories : [];
+        const disputeData = results[2].status === 'fulfilled' ? results[2].value.disputes : [];
+        const statsData = results[3].status === 'fulfilled' ? results[3].value : null;
+        
+        setUsers((userData || []).map((u: any) => ({ id: String(u.id), name: String(u.name || ''), email: String(u.email || ''), phone: String(u.phone || ''), role: (u.role || 'attendee') as UserRole, status: (u.status || 'active') as 'active'|'blocked' })));
+        setCategoryList((categoryData || []).map((c: any) => ({ id: String(c.id), name: String(c.name) })));
+        setDisputes((disputeData || []).map((d: any) => ({ id: String(d.id), userId: String(d.user_email || ''), orderId: String(d.order_code || ''), reason: String(d.reason || ''), amount: Number(d.amount || 0), status: (d.status || 'open') as Dispute['status'], createdAt: String(d.created_at) })));
+        setPlatformStats(statsData);
+        
+        if (results[0].status === 'rejected') console.error('Failed to load users:', results[0].reason);
+        if (results[1].status === 'rejected') console.error('Failed to load categories:', results[1].reason);
+        if (results[2].status === 'rejected') console.error('Failed to load disputes:', results[2].reason);
+        if (results[3].status === 'rejected') console.error('Failed to load analytics:', results[3].reason);
       } catch (e) {
-        console.error(e);
+        console.error('Admin data loading error:', e);
       }
     })();
     return () => { active = false; };

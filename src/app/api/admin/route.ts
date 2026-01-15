@@ -25,9 +25,12 @@ export async function POST(req: NextRequest) {
     const action = String(body?.action || '');
     const params = (body?.params || {}) as Record<string, unknown>;
 
-    await ensureBaseTables();
+    if (!action) return NextResponse.json({ error: 'action required' }, { status: 400 });
+
     const pg = getPg();
-    if (!pg) return NextResponse.json({ error: 'Database not configured' }, { status: 500 });
+    if (!pg) return NextResponse.json({ error: 'Database not configured. Set a DATABASE_URL environment variable.' }, { status: 503 });
+
+    await ensureBaseTables();
 
     const client = await pg.connect();
     try {
@@ -139,6 +142,36 @@ export async function POST(req: NextRequest) {
           );
           if (!res.rowCount) return NextResponse.json({ error: 'not found' }, { status: 404 });
           return NextResponse.json({ ticket: res.rows[0] });
+        }
+
+        case 'platformAnalytics': {
+          try {
+            const bookingsRes = await client.query(
+              `select count(distinct code) as total_bookings, coalesce(sum(total), 0) as total_revenue from bookings_index`
+            );
+            const bookingsData = bookingsRes.rows[0] || { total_bookings: 0, total_revenue: 0 };
+            
+            const categoriesRes = await client.query(
+              `select category, count(*) as total from bookings_index group by category order by total desc limit 10`
+            );
+            
+            return NextResponse.json({
+              totals: {
+                bookings: Number(bookingsData.total_bookings) || 0,
+                revenue: Number(bookingsData.total_revenue) || 0,
+                refundRate: 0
+              },
+              bookingsByCategory: (categoriesRes.rows || []).map((r: any) => ({
+                category: r.category || 'Uncategorized',
+                tickets: Number(r.total) || 0
+              }))
+            });
+          } catch {
+            return NextResponse.json({
+              totals: { bookings: 0, revenue: 0, refundRate: 0 },
+              bookingsByCategory: []
+            });
+          }
         }
 
         default:
