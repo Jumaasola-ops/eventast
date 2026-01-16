@@ -1,17 +1,37 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { listEvents as listMemoryEvents, createEvent as createMemoryEvent } from '@/lib/db';
-import { supabase, supabaseAdmin } from '@/lib/supabase';
+import { supabase, supabaseAdmin, ensureBaseTables, ensurePerEventTables } from '@/lib/supabase';
 
 export async function GET() {
   // Prefer Supabase if configured; fallback to in-memory store.
-  if (supabase) {
+  // Use service role key for reading if available (bypasses RLS policies)
+  const client = supabaseAdmin || supabase;
+  if (client) {
     try {
-      const { data, error } = await supabase.from('events').select('*').order('date', { ascending: true });
+      console.log('[GET /api/events] Fetching from Supabase...');
+      const { data, error } = await client.from('events').select('*').order('date', { ascending: true });
       if (error) {
         console.error('[GET /api/events] Supabase error:', error.message, error.details);
         throw error;
       }
-      return NextResponse.json({ events: data ?? [] });
+      console.log('[GET /api/events] Raw data from Supabase:', data?.length, 'events');
+      // Sanitize tickets field to ensure valid JSON for each event
+      const events = (data ?? []).map((event: any) => {
+        try {
+          const sanitized = {
+            ...event,
+            tickets: Array.isArray(event.tickets) 
+              ? event.tickets 
+              : (typeof event.tickets === 'string' ? JSON.parse(event.tickets) : [])
+          };
+          return sanitized;
+        } catch (e) {
+          console.error('[GET /api/events] Error sanitizing event:', event.id, e);
+          return { ...event, tickets: [] };
+        }
+      });
+      console.log('[GET /api/events] Returning', events.length, 'sanitized events');
+      return NextResponse.json({ events });
     } catch (e: unknown) {
       const message = e instanceof Error ? e.message : 'Failed to fetch events';
       console.error('[GET /api/events] Error:', message);
@@ -51,6 +71,12 @@ export async function POST(req: NextRequest) {
 
     // Use Supabase client if available
     if (supabaseAdmin || supabase) {
+      try {
+        await ensureBaseTables();
+        console.log('[POST /api/events] Base tables ensured');
+      } catch (e) {
+        console.error('[POST /api/events] Error ensuring base tables:', e);
+      }
       const client = supabaseAdmin ?? supabase!;
       const payload = {
         title,
@@ -66,9 +92,11 @@ export async function POST(req: NextRequest) {
         tickets: tickets.map((t) => ({ name: String(t.name), price: Number(t.price ?? 0) })),
       };
       
+      console.log('[POST /api/events] Creating event in Supabase:', { title, date, venue, organizer });
       const { data, error } = await client.from('events').insert(payload).select('*').single();
       if (error) {
-        console.error('[POST /api/events] Error:', error);
+        console.error('[POST /api/events] Supabase error:', error);
+        console.log('[POST /api/events] Falling back to in-memory store');
         // Fallback to in-memory if Supabase fails
         const mem = createMemoryEvent({
           title,
@@ -84,6 +112,14 @@ export async function POST(req: NextRequest) {
           tickets: tickets.map((t) => ({ name: String(t.name), price: Number(t.price ?? 0) })),
         });
         return NextResponse.json({ event: mem }, { status: 201 });
+      }
+      console.log('[POST /api/events] Event created in Supabase:', data);
+      try {
+        const eventId = String((data as Record<string, unknown>).id as string);
+        await ensurePerEventTables(eventId);
+        console.log('[POST /api/events] Per-event tables ensured for:', eventId);
+      } catch (e) {
+        console.error('[POST /api/events] Error ensuring per-event tables:', e);
       }
       return NextResponse.json({ event: data }, { status: 201 });
     }

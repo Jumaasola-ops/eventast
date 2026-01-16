@@ -9,10 +9,20 @@ export async function GET() {
       await ensureBaseTables();
       const { data, error } = await supabase.from('events').select('*').order('date', { ascending: true });
       if (error) throw error;
-      return NextResponse.json({ events: data ?? [] });
+      
+      // Sanitize tickets field to ensure valid JSON for each event
+      const events = (data ?? []).map((event: any) => ({
+        ...event,
+        tickets: Array.isArray(event.tickets) ? event.tickets : (typeof event.tickets === 'string' ? JSON.parse(event.tickets) : [])
+      }));
+      
+      return NextResponse.json({ events });
     } catch (e: unknown) {
       const message = e instanceof Error ? e.message : 'Failed to fetch events';
-      return NextResponse.json({ error: message }, { status: 500 });
+      console.error('[GET /backend/events] Supabase error:', message);
+      console.log('[GET /backend/events] Falling back to in-memory store');
+      // Fallback to in-memory if Supabase fails
+      return NextResponse.json({ events: listMemoryEvents() });
     }
   }
   const events = listMemoryEvents();
@@ -45,7 +55,18 @@ export async function POST(req: NextRequest) {
 
     if (supabaseAdmin || supabase) {
       await ensureBaseTables();
+      console.log('[POST /backend/events] Base tables ensured');
       const client = supabaseAdmin ?? supabase!;
+      
+      // Validate and sanitize tickets
+      const sanitizedTickets = tickets.map((t) => {
+        const price = Number(t.price ?? 0);
+        if (isNaN(price) || price < 0) {
+          throw new Error(`Invalid price for ticket "${t.name}": ${t.price}`);
+        }
+        return { name: String(t.name).trim(), price };
+      });
+      
       const payload = {
         title,
         date,
@@ -57,12 +78,18 @@ export async function POST(req: NextRequest) {
         organizer: organizer ?? null,
         contact: contact ?? null,
         capacity: capacity ?? null,
-        tickets: tickets.map((t) => ({ name: String(t.name), price: Number(t.price ?? 0) })),
+        tickets: sanitizedTickets,
       };
+      console.log('[POST /backend/events] Creating event with payload:', { title, date, venue, organizer });
       const { data, error } = await client.from('events').insert(payload).select('*').single();
-      if (error) throw error;
+      if (error) {
+        console.error('[POST /backend/events] Supabase error:', error);
+        throw error;
+      }
+      console.log('[POST /backend/events] Event created in Supabase:', data);
       const eventId = String((data as Record<string, unknown>).id as string);
       await ensurePerEventTables(eventId);
+      console.log('[POST /backend/events] Per-event tables ensured for:', eventId);
       return NextResponse.json({ event: data }, { status: 201 });
     }
 

@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
+import Link from "next/link";
 import QRCode from "qrcode";
 import Image from "next/image";
 
@@ -9,8 +10,12 @@ type Booking = {
   userEmail: string;
   userName?: string | null;
   tier: string;
+  price: number;
   quantity: number;
   total: number;
+  paymentMethod?: string;
+  paymentStatus?: string;
+  paymentReference?: string;
 };
 
 type EventInfo = {
@@ -18,6 +23,7 @@ type EventInfo = {
   date?: string;
   time?: string | null;
   venue?: string;
+  banner_url?: string;
 };
 
 type ApiResponse = { booking: Booking; event: EventInfo };
@@ -56,37 +62,195 @@ export default function BookingConfirmationPage() {
     };
   }, [code]);
 
-  if (loading) return <div className="min-h-screen flex items-center justify-center">Loading…</div>;
-  if (error || !data) return <div className="min-h-screen flex items-center justify-center text-red-600">{error || 'Not found'}</div>;
+  if (loading) {
+    return (
+      <main className="min-h-screen bg-[--background] text-[--foreground] p-6 sm:p-12">
+        <div className="max-w-2xl mx-auto text-center py-20">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-emerald-600 mx-auto mb-4"></div>
+          <p className="text-emerald-600">Loading your booking...</p>
+        </div>
+      </main>
+    );
+  }
+
+  if (error || !data) {
+    return (
+      <main className="min-h-screen bg-[--background] text-[--foreground] p-6 sm:p-12">
+        <div className="max-w-2xl mx-auto">
+          <div className="rounded-lg border border-red-200 bg-red-50 p-6">
+            <h1 className="text-2xl font-semibold text-red-900">Booking Not Found</h1>
+            <p className="mt-2 text-red-700">{error || "We couldn't find this booking."}</p>
+            <Link href="/book" className="inline-block mt-4 px-4 py-2 rounded-lg bg-emerald-600 text-white hover:opacity-95">
+              Back to Events
+            </Link>
+          </div>
+        </div>
+      </main>
+    );
+  }
 
   const { booking, event } = data;
 
+  const formatDate = (date?: string, time?: string) => {
+    if (!date) return "-";
+    const d = new Date(date);
+    return `${d.toLocaleDateString("en-US", {
+      weekday: "short",
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+    })} ${time || ""}`.trim();
+  };
+
   return (
-    <div className="min-h-screen bg-[--background] text-[--foreground]">
-      <div className="max-w-xl mx-auto px-6 py-10 space-y-6">
-        <h1 className="text-2xl font-semibold">Booking Confirmed</h1>
-        <div className="rounded-2xl border border-emerald-900/10 bg-white shadow-sm p-4 space-y-2">
-          <div className="flex items-center justify-between">
-            <div className="font-semibold">{event?.title}</div>
-            <div className="text-sm text-emerald-700">{event?.date}{event?.time ? ` • ${event.time}` : ''}</div>
-          </div>
-          <div className="text-sm text-emerald-700/90">{event?.venue}</div>
-          <div className="pt-2 grid grid-cols-2 gap-2 text-sm">
-            <div><span className="font-medium">Code:</span> {booking.code}</div>
-            <div><span className="font-medium">Name:</span> {booking.userName || '—'}</div>
-            <div><span className="font-medium">Email:</span> {booking.userEmail}</div>
-            <div><span className="font-medium">Tier:</span> {booking.tier}</div>
-            <div><span className="font-medium">Quantity:</span> {booking.quantity}</div>
-            <div><span className="font-medium">Total:</span> ${booking.total}</div>
-          </div>
-        </div>
-        <div className="rounded-2xl border border-emerald-900/10 bg-white shadow-sm p-4 text-center">
-          <div className="mb-2 font-medium">Scan to view ticket details</div>
-          {qr ? <Image src={qr} alt="QR" width={192} height={192} className="mx-auto h-48 w-48" /> : <div>Generating QR…</div>}
-          <div className="mt-2 text-xs text-emerald-700/80 break-all">{typeof window !== 'undefined' ? `${window.location.origin}/bookings/${String(code)}` : ''}</div>
+    <main className="min-h-screen bg-[--background] text-[--foreground]">
+      {/* Success Banner */}
+      <div className="w-full bg-gradient-to-r from-emerald-600 to-green-600 text-white p-6">
+        <div className="max-w-2xl mx-auto text-center">
+          <div className="text-5xl mb-3">✓</div>
+          <h1 className="text-3xl font-extrabold">Booking Confirmed!</h1>
+          <p className="mt-2 opacity-90">Your ticket is ready. Check your email for details.</p>
         </div>
       </div>
-    </div>
+
+      <div className="max-w-2xl mx-auto px-6 py-12">
+        {/* Ticket Card */}
+        <div className="rounded-2xl border border-emerald-900/10 bg-white shadow-lg overflow-hidden">
+          {/* Event Banner */}
+          {event?.banner_url && (
+            <div className="relative h-40 bg-gray-200">
+              <Image
+                src={event.banner_url}
+                alt={event.title}
+                fill
+                className="object-cover"
+              />
+            </div>
+          )}
+
+          {/* Ticket Details */}
+          <div className="p-8 space-y-6">
+            {/* Event Title */}
+            <div>
+              <h2 className="text-2xl font-bold">{event?.title}</h2>
+            </div>
+
+            {/* Event Details Grid */}
+            <div className="grid grid-cols-2 gap-4 py-6 border-y border-gray-200">
+              <div>
+                <p className="text-sm text-gray-600 font-medium">Date & Time</p>
+                <p className="font-semibold mt-1">{formatDate(event?.date, event?.time)}</p>
+              </div>
+              <div>
+                <p className="text-sm text-gray-600 font-medium">Venue</p>
+                <p className="font-semibold mt-1 truncate">{event?.venue || "-"}</p>
+              </div>
+              <div>
+                <p className="text-sm text-gray-600 font-medium">Ticket Tier</p>
+                <p className="font-semibold mt-1">{booking.tier}</p>
+              </div>
+              <div>
+                <p className="text-sm text-gray-600 font-medium">Quantity</p>
+                <p className="font-semibold mt-1">{booking.quantity}</p>
+              </div>
+            </div>
+
+            {/* Booking Code */}
+            <div className="bg-emerald-50 rounded-lg p-4 border border-emerald-200">
+              <p className="text-sm text-emerald-700 font-semibold mb-2">Booking Code</p>
+              <p className="text-3xl font-mono font-bold text-emerald-900 tracking-widest">{booking.code}</p>
+              <p className="text-xs text-emerald-600 mt-2">Keep this code safe. You'll need it to check in.</p>
+            </div>
+
+            {/* QR Code */}
+            {qr && (
+              <div className="flex flex-col items-center py-4">
+                <p className="text-sm text-gray-600 font-medium mb-4">Show this QR code at the event</p>
+                <Image
+                  src={qr}
+                  alt="QR Code"
+                  width={200}
+                  height={200}
+                  className="border-4 border-gray-300 rounded-lg bg-white p-2"
+                />
+              </div>
+            )}
+
+            {/* Attendee Info */}
+            <div className="bg-gray-50 rounded-lg p-4 space-y-2 text-sm">
+              <div>
+                <p className="text-xs text-gray-600 font-medium">Attendee Name</p>
+                <p className="font-medium mt-1">{booking.userName || "Not provided"}</p>
+              </div>
+              <div>
+                <p className="text-xs text-gray-600 font-medium">Email</p>
+                <p className="font-medium mt-1 break-all text-xs">{booking.userEmail}</p>
+              </div>
+            </div>
+
+            {/* Price Summary */}
+            <div className="bg-gray-50 rounded-lg p-4 space-y-3 border border-gray-200">
+              <div className="flex justify-between">
+                <span className="text-gray-600">Price per ticket</span>
+                <span className="font-medium">KES {booking.price.toLocaleString()}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-gray-600">Quantity</span>
+                <span className="font-medium">×{booking.quantity}</span>
+              </div>
+              <div className="border-t border-gray-300 pt-3 flex justify-between">
+                <span className="font-semibold">Total Amount</span>
+                <span className="font-bold text-lg text-emerald-700">KES {booking.total.toLocaleString()}</span>
+              </div>
+            </div>
+
+            {/* Payment Status */}
+            {booking.paymentStatus === 'success' && (
+              <div className="rounded-lg bg-green-50 border border-green-200 p-4">
+                <div className="flex gap-3 items-start">
+                  <span className="text-2xl">✓</span>
+                  <div>
+                    <p className="font-semibold text-green-900">Payment Confirmed</p>
+                    {booking.paymentMethod && (
+                      <p className="text-sm text-green-700 mt-1">
+                        Via: <span className="capitalize font-medium">{booking.paymentMethod}</span>
+                      </p>
+                    )}
+                    {booking.paymentReference && (
+                      <p className="text-xs text-green-600 mt-2 font-mono break-all">
+                        Ref: {booking.paymentReference}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Actions */}
+            <div className="flex flex-col gap-3 pt-4">
+              <button
+                onClick={() => window.print()}
+                className="w-full px-4 py-3 rounded-lg bg-emerald-600 text-white font-semibold hover:opacity-95 transition-opacity"
+              >
+                🖨️ Print Ticket
+              </button>
+              <Link
+                href="/book"
+                className="w-full px-4 py-3 rounded-lg border border-gray-300 text-center font-semibold hover:bg-gray-50 transition-colors"
+              >
+                ← Browse More Events
+              </Link>
+            </div>
+          </div>
+        </div>
+
+        {/* Info Box */}
+        <div className="mt-8 p-4 rounded-lg bg-blue-50 border border-blue-200 text-sm text-blue-700">
+          <p className="font-medium mb-1">💡 Important</p>
+          <p>Present this ticket at the event entrance. A confirmation email has been sent to <span className="font-medium">{booking.userEmail}</span></p>
+        </div>
+      </div>
+    </main>
   );
 }
 
