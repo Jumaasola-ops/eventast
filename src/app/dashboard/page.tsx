@@ -13,7 +13,7 @@ type DashboardTab = 'bookings' | 'tickets' | 'payments' | 'profile';
 
 export default function Dashboard() {
   const router = useRouter();
-  const { user, loading, isAuthenticated } = useAuth('/sign-up');
+  const { user, loading, isAuthenticated } = useAuth('/auth');
   const [activeTab, setActiveTab] = useState<DashboardTab>('bookings');
   const [displayEmail, setDisplayEmail] = useState('');
   const [initials, setInitials] = useState('U');

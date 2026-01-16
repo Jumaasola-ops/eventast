@@ -92,7 +92,7 @@ type Category = (typeof CATEGORY_OPTIONS)[number];
 
 export default function CreateEventPage() {
   const router = useRouter();
-  const { user, loading, isAuthenticated } = useAuth('/sign-up');
+  const { user, loading, isAuthenticated } = useAuth('/auth');
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState<Category | "">("");
   const [bannerUrl, setBannerUrl] = useState("");
