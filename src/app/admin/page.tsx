@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useRef, useCallback } from "react";
 import Link from "next/link";
-import { InsightsRounded, GroupRounded, LocalOfferRounded, GavelRounded, ChatRounded, QrCode2Rounded } from "@mui/icons-material";
+import { InsightsRounded, GroupRounded, LocalOfferRounded, GavelRounded, ChatRounded, QrCode2Rounded, AnalyticsRounded } from "@mui/icons-material";
 import type { ReactNode } from "react";
 
 // Types
@@ -825,15 +825,106 @@ export default function AdminPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[--background] text-[--foreground]">
-      <Header />
-      <Tabs />
-      {tab === "analytics" && <AnalyticsTab />}
-      {tab === "users" && <UsersTab />}
-      {tab === "categories" && <CategoriesTab />}
-      {tab === "disputes" && <DisputesTab />}
-      {tab === "support" && <SupportTab />}
-      {tab === "scanner" && <ScannerTab />}
+    <div className="min-h-screen bg-gray-100 flex">
+      {/* Mobile not supported message */}
+      <div className="md:hidden min-h-screen flex items-center justify-center bg-gradient-to-br from-emerald-50 to-emerald-100 px-4 w-full">
+        <div className="max-w-sm text-center rounded-2xl p-8 bg-white shadow-lg border border-emerald-900/10">
+          <div className="text-4xl mb-4">📱</div>
+          <h2 className="text-2xl font-bold text-emerald-900 mb-3">Admin Panel</h2>
+          <p className="text-emerald-700/90 mb-6">This admin panel is only accessible on tablets and larger devices. Please use a tablet, laptop, or desktop to access the admin dashboard.</p>
+          <div className="text-sm text-emerald-700/70 pt-4 border-t border-emerald-900/10">Minimum screen width: 768px (tablet)</div>
+        </div>
+      </div>
+
+      {/* Desktop view with sidebar */}
+      <div className="hidden md:flex w-full">
+        {/* Sidebar */}
+        <aside className="w-52 bg-white border-r border-gray-200 shadow-sm flex flex-col">
+          {/* Logo */}
+          <div className="p-4 border-b border-gray-200">
+            <div className="flex items-center justify-center">
+              <div className="text-emerald-600 font-bold text-2xl">EA</div>
+            </div>
+            <p className="text-xs text-center text-gray-500 mt-1">Event Admin</p>
+          </div>
+
+          {/* Navigation */}
+          <nav className="flex-1 p-4 space-y-2">
+            <div className="text-xs font-semibold text-gray-500 px-3 py-2">MAIN</div>
+            {[
+              { key: "analytics", label: "Analytics", icon: InsightsRounded },
+              { key: "users", label: "Users", icon: GroupRounded },
+              { key: "categories", label: "Categories", icon: LocalOfferRounded },
+              { key: "disputes", label: "Disputes", icon: GavelRounded },
+              { key: "support", label: "Support", icon: ChatRounded },
+              { key: "scanner", label: "QR Scanner", icon: QrCode2Rounded },
+            ].map((item) => {
+              const IconComponent = item.icon;
+              return (
+                <button
+                  key={item.key}
+                  onClick={() => setTab(item.key as typeof tab)}
+                  className={`w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium transition-all flex items-center gap-3 ${
+                    tab === item.key
+                      ? "bg-emerald-100 text-emerald-700 border-l-4 border-emerald-600 shadow-sm"
+                      : "text-gray-700 hover:bg-gray-100"
+                  }`}
+                >
+                  <IconComponent fontSize="small" className={`transition-transform ${tab === item.key ? "scale-110" : ""}`} />
+                  {item.label}
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Footer */}
+          <div className="p-4 border-t border-gray-200 space-y-3">
+            <div className="text-xs text-gray-600">
+              <div className="font-semibold">{adminEmail}</div>
+              <div className="text-gray-500">{adminPhone}</div>
+            </div>
+            <button
+              onClick={signOut}
+              className="w-full px-3 py-2 rounded-lg bg-red-50 text-red-700 text-sm font-medium hover:bg-red-100 border border-red-200"
+            >
+              Sign out
+            </button>
+          </div>
+        </aside>
+
+        {/* Main Content */}
+        <main className="flex-1 overflow-auto">
+          {/* Header */}
+          <div className="bg-white border-b border-gray-200 shadow-sm p-6">
+            <h1 className="text-3xl font-bold text-gray-800">
+              {tab === "analytics" && "Analytics Dashboard"}
+              {tab === "users" && "User Management"}
+              {tab === "categories" && "Category Management"}
+              {tab === "disputes" && "Disputes & Refunds"}
+              {tab === "support" && "Support & Engagement"}
+              {tab === "scanner" && "QR Scanner"}
+            </h1>
+            <p className="text-gray-600 mt-1 text-sm">
+              {tab === "analytics" && "Platform analytics and revenue overview"}
+              {tab === "users" && "Manage platform users and permissions"}
+              {tab === "categories" && "Manage event categories"}
+              {tab === "disputes" && "Review and resolve payment disputes"}
+              {tab === "support" && "Support tickets and announcements"}
+              {tab === "scanner" && "Scan and verify event tickets"}
+            </p>
+          </div>
+
+          {/* Content */}
+          <div className="p-6">
+            {tab === "analytics" && <AnalyticsTab />}
+            {tab === "users" && <UsersTab />}
+            {tab === "categories" && <CategoriesTab />}
+            {tab === "disputes" && <DisputesTab />}
+            {tab === "support" && <SupportTab />}
+            {tab === "scanner" && <ScannerTab />}
+          </div>
+        </main>
+      </div>
     </div>
   );
 }

@@ -122,23 +122,35 @@ export default function SignUpPage() {
     setLoading(true);
 
     try {
-      await new Promise(resolve => setTimeout(resolve, 800));
-      
-      const userId = 'user_' + Date.now();
-      localStorage.setItem('userEmail', signupData.email);
-      localStorage.setItem('userId', userId);
-      localStorage.setItem('userName', `${signupData.firstName} ${signupData.lastName}`);
-      localStorage.setItem('userPhone', signupData.phone);
-      localStorage.setItem('userCompany', signupData.company);
-      localStorage.setItem('accountType', 'organizer');
-      
+      const response = await fetch('/api/auth/signup', {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          firstName: signupData.firstName,
+          lastName: signupData.lastName,
+          email: signupData.email,
+          company: signupData.company,
+          phone: signupData.phone,
+          password: signupData.password,
+        }),
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.error || 'Sign up failed');
+      }
+
+      await response.json();
       setSuccess(`Welcome ${signupData.firstName}! Your account has been created.`);
       
       setTimeout(() => {
         router.push('/dashboard');
       }, 1500);
-    } catch {
-      setError('Sign up failed. Please try again.');
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Sign up failed. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -149,20 +161,32 @@ export default function SignUpPage() {
     setError('');
     
     try {
-      await new Promise(resolve => setTimeout(resolve, 1200));
-      
-      const userId = 'user_' + Date.now();
-      localStorage.setItem('userEmail', 'organizer@gmail.com');
-      localStorage.setItem('userId', userId);
-      localStorage.setItem('userName', 'Google Organizer');
-      localStorage.setItem('accountType', 'organizer');
-      
+      const response = await fetch('/api/auth/signup', {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          firstName: 'Google',
+          lastName: 'Organizer',
+          email: 'organizer@gmail.com',
+          company: 'Google Company',
+          phone: '',
+          password: 'google-oauth-token',
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error('Google authentication failed');
+      }
+
       setSuccess('Successfully authenticated with Google!');
       setTimeout(() => {
         router.push('/dashboard');
       }, 1500);
-    } catch {
-      setError('Google authentication failed. Please try again.');
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Google authentication failed. Please try again.');
     } finally {
       setGoogleLoading(false);
     }

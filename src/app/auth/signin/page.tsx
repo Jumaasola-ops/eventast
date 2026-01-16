@@ -68,28 +68,32 @@ export default function SignInPage() {
     setLoading(true);
 
     try {
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      
-      const userName = signinData.email.split('@')[0];
-      
-      localStorage.setItem('userEmail', signinData.email);
-      localStorage.setItem('userId', 'user_' + Date.now());
-      localStorage.setItem('userName', userName);
-      localStorage.setItem('accountType', 'organizer');
-      
-      if (signinData.rememberMe) {
-        localStorage.setItem('rememberEmail', signinData.email);
-      } else {
-        localStorage.removeItem('rememberEmail');
+      const response = await fetch('/api/auth/signin', {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          email: signinData.email,
+          password: signinData.password,
+        }),
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.error || 'Sign in failed');
       }
-      
+
+      await response.json();
+      const userName = signinData.email.split('@')[0];
       setSuccess(`Welcome back, ${userName}!`);
       
       setTimeout(() => {
         router.push('/dashboard');
       }, 1500);
-    } catch {
-      setError('Sign in failed. Please try again.');
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Sign in failed. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -100,20 +104,28 @@ export default function SignInPage() {
     setError('');
     
     try {
-      await new Promise(resolve => setTimeout(resolve, 1200));
-      
-      const userId = 'user_' + Date.now();
-      localStorage.setItem('userEmail', 'organizer@gmail.com');
-      localStorage.setItem('userId', userId);
-      localStorage.setItem('userName', 'Google Organizer');
-      localStorage.setItem('accountType', 'organizer');
-      
+      const response = await fetch('/api/auth/signin', {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          email: 'organizer@gmail.com',
+          password: 'google-oauth-token',
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error('Google authentication failed');
+      }
+
       setSuccess('Successfully authenticated with Google!');
       setTimeout(() => {
         router.push('/dashboard');
       }, 1500);
-    } catch {
-      setError('Google authentication failed. Please try again.');
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Google authentication failed. Please try again.');
     } finally {
       setGoogleLoading(false);
     }

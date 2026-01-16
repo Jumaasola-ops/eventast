@@ -7,6 +7,7 @@ interface AuthUser {
   userName: string;
   userPhone?: string;
   userCompany?: string;
+  accountType?: string;
 }
 
 export function useAuth(redirectTo?: string) {
@@ -15,22 +16,19 @@ export function useAuth(redirectTo?: string) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const checkAuth = () => {
+    const checkAuth = async () => {
       try {
-        const userId = localStorage.getItem('userId');
-        const userEmail = localStorage.getItem('userEmail');
-        const userName = localStorage.getItem('userName');
-        const userPhone = localStorage.getItem('userPhone');
-        const userCompany = localStorage.getItem('userCompany');
+        const response = await fetch('/api/auth/me', {
+          method: 'GET',
+          credentials: 'include', // Include cookies
+          headers: {
+            'Content-Type': 'application/json',
+          },
+        });
 
-        if (userId && userEmail && userName) {
-          setUser({
-            userId,
-            userEmail,
-            userName,
-            userPhone: userPhone || undefined,
-            userCompany: userCompany || undefined,
-          });
+        if (response.ok) {
+          const data = await response.json();
+          setUser(data.user);
         } else {
           setUser(null);
           // Redirect to sign-up if redirectTo is specified and user is not authenticated
@@ -52,15 +50,18 @@ export function useAuth(redirectTo?: string) {
     checkAuth();
   }, [redirectTo, router]);
 
-  const logout = () => {
-    localStorage.removeItem('userId');
-    localStorage.removeItem('userEmail');
-    localStorage.removeItem('userName');
-    localStorage.removeItem('userPhone');
-    localStorage.removeItem('userCompany');
-    localStorage.removeItem('accountType');
-    setUser(null);
-    router.push('/sign-up');
+  const logout = async () => {
+    try {
+      await fetch('/api/auth/logout', {
+        method: 'POST',
+        credentials: 'include',
+      });
+    } catch (error) {
+      console.error('Logout error:', error);
+    } finally {
+      setUser(null);
+      router.push('/auth');
+    }
   };
 
   return { user, loading, isAuthenticated: user !== null, logout };

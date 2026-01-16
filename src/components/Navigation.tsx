@@ -1,11 +1,18 @@
 "use client";
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { usePathname } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import { Menu, X, User, Calendar, Home, Info, Plus } from "lucide-react";
 
 export default function Navigation() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const pathname = usePathname();
+
+  // Hide navigation on admin page
+  if (pathname === "/admin") {
+    return null;
+  }
 
   const toggleMenu = () => setIsMenuOpen(!isMenuOpen);
 
