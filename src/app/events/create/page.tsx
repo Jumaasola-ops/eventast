@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
+import { useAuth } from "@/hooks/useAuth";
 
 // ---- Ticket Tier Editor ----------------------------------------------------
 function TicketTierEditor({
@@ -91,6 +92,7 @@ type Category = (typeof CATEGORY_OPTIONS)[number];
 
 export default function CreateEventPage() {
   const router = useRouter();
+  const { user, loading, isAuthenticated } = useAuth('/sign-up');
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState<Category | "">("");
   const [bannerUrl, setBannerUrl] = useState("");
@@ -111,6 +113,7 @@ export default function CreateEventPage() {
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  // All hooks must be called before any conditional returns
   useEffect(() => {
     // Check user is authenticated
   }, [router]);
@@ -139,6 +142,25 @@ export default function CreateEventPage() {
   const handleDescriptionChange = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => setDescription(e.target.value), []);
   const handleOrganizerChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => setOrganizer(e.target.value), []);
   const handleContactChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => setContact(e.target.value), []);
+
+  // Show loading while checking auth
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-emerald-50 to-green-50">
+        <div className="text-center">
+          <div className="inline-block">
+            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-emerald-600"></div>
+          </div>
+          <p className="mt-4 text-gray-600 font-medium">Loading...</p>
+        </div>
+      </div>
+    );
+  }
+
+  // If not authenticated, the useAuth hook will redirect to /sign-up
+  if (!isAuthenticated) {
+    return null;
+  }
 
   // Banner upload handlers
   const handleBannerFile = (f?: File) => {

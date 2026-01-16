@@ -7,58 +7,36 @@ import PaymentHistory from '../../components/dashboard/PaymentHistory';
 import ProfileManagement from '../../components/dashboard/ProfileManagement';
 import { CalendarMonthRounded, ConfirmationNumberRounded, CreditCardRounded, PersonRounded } from '@mui/icons-material';
 import { useRouter } from 'next/navigation';
+import { useAuth } from '@/hooks/useAuth';
 
 type DashboardTab = 'bookings' | 'tickets' | 'payments' | 'profile';
 
 export default function Dashboard() {
+  const router = useRouter();
+  const { user, loading, isAuthenticated } = useAuth('/sign-up');
   const [activeTab, setActiveTab] = useState<DashboardTab>('bookings');
-  const [isCreator, setIsCreator] = useState<boolean | null>(null);
   const [displayEmail, setDisplayEmail] = useState('');
   const [initials, setInitials] = useState('U');
-  const [isLoading, setIsLoading] = useState(true);
-  const router = useRouter();
 
   useEffect(() => {
-    setIsLoading(true);
-    const email = typeof window !== 'undefined' ? localStorage.getItem('userEmail') || '' : '';
-    const name = typeof window !== 'undefined' ? localStorage.getItem('userName') || email : email;
-    setDisplayEmail(email);
-    const letters = String(name).split(/\s+/).map(s => s[0]).filter(Boolean).slice(0,2).join('').toUpperCase();
-    setInitials(letters || 'U');
+    if (!loading) {
+      if (user) {
+        setDisplayEmail(user.userEmail);
+        const letters = user.userName.split(/\s+/).map(s => s[0]).filter(Boolean).slice(0, 2).join('').toUpperCase();
+        setInitials(letters || 'U');
+      }
+    }
+  }, [user, loading]);
 
-    // Check if user is logged in
-    if (!email) {
-      setIsCreator(false);
-      setIsLoading(false);
+  useEffect(() => {
+    if (!loading && !isAuthenticated) {
       return;
     }
-
-    // Fetch events and check whether the user is the organizer (creator)
-    const abort = new AbortController();
-    (async () => {
-      try {
-        const res = await fetch('/api/events', { signal: abort.signal });
-        if (!res.ok) {
-          setIsCreator(false);
-          setIsLoading(false);
-          return;
-        }
-        const json = await res.json();
-        const events: any[] = Array.isArray(json?.events) ? json.events : [];
-        const userId = typeof window !== 'undefined' ? localStorage.getItem('userId') || '' : '';
-        // Match by organizer field
-        const matches = events.filter((e) => e.organizer === userId || e.organizer === email || e.organizer === displayEmail);
-        setIsCreator(matches.length > 0);
-      } catch (err) {
-        if ((err as any)?.name === 'AbortError') return;
-        setIsCreator(false);
-      } finally {
-        setIsLoading(false);
-      }
-    })();
-
-    return () => abort.abort();
-  }, [displayEmail]);
+    
+    if (loading) {
+      return;
+    }
+  }, [loading, isAuthenticated]);
 
   const tabs = [
     { id: 'bookings', label: 'My Bookings', icon: <CalendarMonthRounded fontSize="small" /> },
@@ -82,64 +60,50 @@ export default function Dashboard() {
     }
   };
 
-  // While we are determining creator status, show a loading state to avoid flashing
-  if (isCreator === null || isLoading) {
+  // While loading, show a loading state
+  if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-emerald-50 to-green-50">
         <div className="text-center">
-          <div className="loader mb-4">Loading…</div>
+          <div className="inline-block">
+            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-emerald-600"></div>
+          </div>
+          <p className="mt-4 text-gray-600 font-medium">Loading your dashboard...</p>
         </div>
       </div>
     );
   }
 
-  // If we know user is not a creator, show a helpful call-to-action instead of the dashboard
-  if (isCreator === false) {
-    const userEmail = localStorage.getItem('userEmail');
-    if (!userEmail) {
-      // not signed in: show sign in CTA
-      return (
-        <div className="min-h-screen flex items-center justify-center">
-          <div className="max-w-md text-center bg-white p-8 rounded-xl shadow">
-            <h2 className="text-xl font-semibold">Please sign in</h2>
-            <p className="mt-2 text-sm text-gray-600">You need to sign in to access the creator dashboard.</p>
-            <div className="mt-4">
+    // If not authenticated, the useAuth hook will redirect to /sign-up
+    if (!isAuthenticated) {
+      return null;
+    }
+  
+    return (
+      <div className="min-h-screen bg-gray-50">
+        <div className="flex items-center justify-center py-12">
+          <div className="text-center">
+            <h2 className="text-xl font-semibold">Creator dashboard is for event creators</h2>
+            <p className="mt-2 text-sm text-gray-600">It looks like you have not published any events yet. Create your first event to access the creator dashboard.</p>
+            <div className="mt-4 flex justify-center gap-3">
               <button
-                onClick={() => router.push('/sign-in')}
+                onClick={() => router.push('/events/create')}
                 className="px-4 py-2 rounded-lg bg-emerald-600 text-white"
               >
-                Sign in
+                Create event
+              </button>
+              <button
+                onClick={() => router.push('/')}
+                className="px-4 py-2 rounded-lg border border-gray-200"
+              >
+                Back to home
               </button>
             </div>
           </div>
         </div>
-      );
-    }
-
-    // Signed in but not a creator yet
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="max-w-lg text-center bg-white p-8 rounded-xl shadow">
-          <h2 className="text-xl font-semibold">Creator dashboard is for event creators</h2>
-          <p className="mt-2 text-sm text-gray-600">It looks like you have not published any events yet. Create your first event to access the creator dashboard.</p>
-          <div className="mt-4 flex justify-center gap-3">
-            <button
-              onClick={() => router.push('/events/create')}
-              className="px-4 py-2 rounded-lg bg-emerald-600 text-white"
-            >
-              Create event
-            </button>
-            <button
-              onClick={() => router.push('/')}
-              className="px-4 py-2 rounded-lg border border-gray-200"
-            >
-              Back to home
-            </button>
-          </div>
-        </div>
       </div>
     );
-  }
+  
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Header */}
