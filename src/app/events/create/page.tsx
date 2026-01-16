@@ -1,5 +1,5 @@
 "use client";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
@@ -119,13 +119,26 @@ export default function CreateEventPage() {
   const mapSrc = venue ? `https://maps.google.com/maps?q=${encodeURIComponent(venue)}&output=embed` : "";
   const canPublish = useMemo(() => title.trim() && date && time && venue && tiers.length > 0, [title, date, time, venue, tiers]);
 
-  // Mock auto-save on any field change
+  // Debounced auto-save - only track form data, not UI state
   useEffect(() => {
-    if (saving === "saving") return; // already saving
+    const timer = setTimeout(() => {
+      setSaving("saved");
+    }, 800);
     setSaving("saving");
-    const t = setTimeout(() => setSaving("saved"), 500);
-    return () => clearTimeout(t);
-  }, [title, category, bannerUrl, bannerPreview, date, time, venue, capacity, speakers, description, organizer, contact, tiers, saving]);
+    return () => clearTimeout(timer);
+  }, [title, category, bannerUrl, date, time, venue, capacity, speakers, description, organizer, contact, tiers]);
+
+  // Memoized input handlers
+  const handleTitleChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => setTitle(e.target.value), []);
+  const handleCategoryChange = useCallback((e: React.ChangeEvent<HTMLSelectElement>) => setCategory(e.target.value as Category), []);
+  const handleDateChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => setDate(e.target.value), []);
+  const handleTimeChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => setTime(e.target.value), []);
+  const handleVenueChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => setVenue(e.target.value), []);
+  const handleCapacityChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => setCapacity(e.target.value), []);
+  const handleSpeakersChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => setSpeakers(e.target.value), []);
+  const handleDescriptionChange = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => setDescription(e.target.value), []);
+  const handleOrganizerChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => setOrganizer(e.target.value), []);
+  const handleContactChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => setContact(e.target.value), []);
 
   // Banner upload handlers
   const handleBannerFile = (f?: File) => {
@@ -340,7 +353,7 @@ export default function CreateEventPage() {
                   <label className="block text-sm font-medium">Title</label>
                   <input
                     value={title}
-                    onChange={(e) => setTitle(e.target.value)}
+                    onChange={handleTitleChange}
                     placeholder="Event title"
                     className="mt-1 w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-white/95"
                   />
@@ -353,7 +366,7 @@ export default function CreateEventPage() {
                   <label className="block text-sm font-medium">Category</label>
                   <select
                     value={category}
-                    onChange={(e) => setCategory(e.target.value as Category)}
+                    onChange={handleCategoryChange}
                     className="mt-1 w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-white/95"
                   >
                     <option value="">Select category</option>
@@ -370,7 +383,7 @@ export default function CreateEventPage() {
                   <input
                     type="date"
                     value={date}
-                    onChange={(e) => setDate(e.target.value)}
+                    onChange={handleDateChange}
                     className="mt-1 w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-white/95"
                   />
                   {!date && <p className="mt-1 text-xs text-red-600">Date is required.</p>}
@@ -381,7 +394,7 @@ export default function CreateEventPage() {
                   <input
                     type="time"
                     value={time}
-                    onChange={(e) => setTime(e.target.value)}
+                    onChange={handleTimeChange}
                     className="mt-1 w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-white/95"
                   />
                   {!time && <p className="mt-1 text-xs text-red-600">Time is required.</p>}
@@ -391,7 +404,7 @@ export default function CreateEventPage() {
                   <label className="block text-sm font-medium">Venue / Address</label>
                   <input
                     value={venue}
-                    onChange={(e) => setVenue(e.target.value)}
+                    onChange={handleVenueChange}
                     placeholder="Venue address"
                     className="mt-1 w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-white/95"
                   />
@@ -406,7 +419,7 @@ export default function CreateEventPage() {
                     type="number"
                     min="1"
                     value={capacity}
-                    onChange={(e) => setCapacity(e.target.value)}
+                    onChange={handleCapacityChange}
                     placeholder="Optional"
                     className="mt-1 w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-white/95"
                   />
@@ -416,7 +429,7 @@ export default function CreateEventPage() {
                   <label className="block text-sm font-medium">Speakers / Artists</label>
                   <input
                     value={speakers}
-                    onChange={(e) => setSpeakers(e.target.value)}
+                    onChange={handleSpeakersChange}
                     placeholder="Comma separated names"
                     className="mt-1 w-full px-3 py-2.5 rounded-xl border border-gray-200 dark:border-neutral-700 bg-white/95 dark:bg-neutral-900/70"
                   />
@@ -426,7 +439,7 @@ export default function CreateEventPage() {
                   <label className="block text-sm font-medium">Description / Schedule</label>
                   <textarea
                     value={description}
-                    onChange={(e) => setDescription(e.target.value)}
+                    onChange={handleDescriptionChange}
                     placeholder="Add schedule, highlights, or details"
                     className="mt-1 w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-white/95 h-32"
                   />
@@ -455,7 +468,7 @@ export default function CreateEventPage() {
                 <h2 className="text-lg font-semibold mb-2">Organizer</h2>
                 <input
                   value={organizer}
-                  onChange={(e) => setOrganizer(e.target.value)}
+                  onChange={handleOrganizerChange}
                   placeholder="Organizer name"
                   className="w-full px-3 py-2.5 rounded-xl border border-gray-200 dark:border-neutral-700 bg-white/95 dark:bg-neutral-900/70"
                 />
@@ -464,7 +477,7 @@ export default function CreateEventPage() {
                 <h2 className="text-lg font-semibold mb-2">Contact</h2>
                 <input
                   value={contact}
-                  onChange={(e) => setContact(e.target.value)}
+                  onChange={handleContactChange}
                   placeholder="Email or phone"
                   className="w-full px-3 py-2.5 rounded-xl border border-gray-200 dark:border-neutral-700 bg-white/95 dark:bg-neutral-900/70"
                 />
