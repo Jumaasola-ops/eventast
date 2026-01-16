@@ -139,7 +139,7 @@ export default function BookingConfirmationPage() {
             <div className="grid grid-cols-2 gap-4 py-6 border-y border-gray-200">
               <div>
                 <p className="text-sm text-gray-600 font-medium">Date & Time</p>
-                <p className="font-semibold mt-1">{formatDate(event?.date, event?.time)}</p>
+                <p className="font-semibold mt-1">{formatDate(event?.date, event?.time ?? undefined)}</p>
               </div>
               <div>
                 <p className="text-sm text-gray-600 font-medium">Venue</p>
@@ -159,7 +159,7 @@ export default function BookingConfirmationPage() {
             <div className="bg-emerald-50 rounded-lg p-4 border border-emerald-200">
               <p className="text-sm text-emerald-700 font-semibold mb-2">Booking Code</p>
               <p className="text-3xl font-mono font-bold text-emerald-900 tracking-widest">{booking.code}</p>
-              <p className="text-xs text-emerald-600 mt-2">Keep this code safe. You'll need it to check in.</p>
+              <p className="text-xs text-emerald-600 mt-2">Keep this code safe. You&apos;ll need it to check in.</p>
             </div>
 
             {/* QR Code */}

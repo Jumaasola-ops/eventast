@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 
@@ -19,7 +19,6 @@ type ApiEvent = {
 
 export default function EventDetailPage() {
   const params = useParams<{ id: string }>();
-  const router = useRouter();
   const [event, setEvent] = useState<ApiEvent | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -379,7 +378,7 @@ export default function EventDetailPage() {
               </button>
 
               <p className="text-xs text-gray-600 text-center">
-                You'll be redirected to complete the payment securely.
+                You&apos;ll be redirected to complete the payment securely.
               </p>
             </div>
           </div>
