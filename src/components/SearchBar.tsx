@@ -13,7 +13,19 @@ export default function SearchBar({ variant = "default" }: Props) {
   const isHero = variant === "hero";
 
   return (
-    <form
+    <>
+      <style>{`
+        select option {
+          background-color: white;
+          color: #1f2937;
+          padding: 8px;
+        }
+        select option:checked {
+          background-color: #10b981;
+          color: white;
+        }
+      `}</style>
+      <form
       onSubmit={(e) => e.preventDefault()}
       className={`w-full max-w-5xl ${isHero ? "bg-transparent" : "bg-white/95"} backdrop-blur-xl rounded-2xl shadow-lg p-3 sm:p-4 md:p-5 flex flex-col sm:flex-row gap-3 items-center`}
       aria-label="Event search form"
@@ -60,5 +72,6 @@ export default function SearchBar({ variant = "default" }: Props) {
         Search
       </button>
     </form>
+    </>
   );
 }
