@@ -10,6 +10,7 @@ export interface JWTPayload {
   userPhone?: string;
   userCompany?: string;
   accountType: string;
+  firebaseUID?: string;
 }
 
 export function generateToken(payload: JWTPayload): string {

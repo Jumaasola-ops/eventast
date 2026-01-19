@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useRef, useCallback } from "react";
 import Link from "next/link";
-import { InsightsRounded, GroupRounded, LocalOfferRounded, GavelRounded, ChatRounded, QrCode2Rounded, AnalyticsRounded } from "@mui/icons-material";
+import { InsightsRounded, GroupRounded, LocalOfferRounded, GavelRounded, ChatRounded, QrCode2Rounded } from "@mui/icons-material";
 import type { ReactNode } from "react";
 
 // Types
@@ -285,7 +285,7 @@ export default function AdminPage() {
 
   // UI building blocks
 
-  function Header() {
+  function _Header() {
     return (
       <header className="bg-gradient-to-b from-emerald-700 to-emerald-600 text-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 sm:py-6 flex items-center justify-between">
@@ -299,7 +299,7 @@ export default function AdminPage() {
     );
   }
 
-  function Tabs() {
+  function _Tabs() {
     const tabs: { key: typeof tab; label: string; icon: ReactNode }[] = [
       { key: "analytics", label: "Analytics", icon: <InsightsRounded fontSize="small" /> },
       { key: "users", label: "Users", icon: <GroupRounded fontSize="small" /> },
