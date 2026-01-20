@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { listEvents as listMemoryEvents, createEvent as createMemoryEvent } from '@/lib/db';
 import { supabase, supabaseAdmin, ensureBaseTables, ensurePerEventTables } from '@/lib/supabase';
+import { verifyToken } from '@/lib/jwt';
 
 export async function GET() {
   // Prefer Supabase if configured; fallback to in-memory store.
@@ -46,6 +47,27 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
+    // Get user from auth token
+    const token = req.cookies.get('auth_token')?.value;
+
+    if (!token) {
+      return NextResponse.json(
+        { error: 'Not authenticated' },
+        { status: 401 }
+      );
+    }
+
+    const payload = verifyToken(token);
+
+    if (!payload || !payload.userId) {
+      return NextResponse.json(
+        { error: 'Invalid or expired token' },
+        { status: 401 }
+      );
+    }
+
+    const organizerId = payload.userId;
+
     type TicketInput = { name: string; price: number | string };
     type IncomingBody = {
       title?: string;
@@ -78,7 +100,7 @@ export async function POST(req: NextRequest) {
         console.error('[POST /api/events] Error ensuring base tables:', e);
       }
       const client = supabaseAdmin ?? supabase!;
-      const payload = {
+      const eventPayload = {
         title,
         date,
         time: time ?? null,
@@ -89,11 +111,12 @@ export async function POST(req: NextRequest) {
         organizer: organizer ?? null,
         contact: contact ?? null,
         capacity: capacity ?? null,
+        organizer_id: organizerId,
         tickets: tickets.map((t) => ({ name: String(t.name), price: Number(t.price ?? 0) })),
       };
       
-      console.log('[POST /api/events] Creating event in Supabase:', { title, date, venue, organizer });
-      const { data, error } = await client.from('events').insert(payload).select('*').single();
+      console.log('[POST /api/events] Creating event in Supabase:', { title, date, venue, organizer, organizerId });
+      const { data, error } = await client.from('events').insert(eventPayload).select('*').single();
       if (error) {
         console.error('[POST /api/events] Supabase error:', error);
         console.log('[POST /api/events] Falling back to in-memory store');

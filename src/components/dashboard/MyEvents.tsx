@@ -30,14 +30,14 @@ export default function MyEvents() {
     try {
       setLoading(true);
       setError(null);
-      const response = await fetch('/api/events');
+      const response = await fetch('/api/events/my-events');
       const data = await response.json();
       
       if (!response.ok) {
         throw new Error(data.error || 'Failed to fetch events');
       }
 
-      // Show all events from database
+      // Show only current user's events
       setEvents(data.events || []);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to fetch events');

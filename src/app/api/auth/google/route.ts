@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { auth as adminAuth, db } from '@/lib/firebaseAdmin';
+import { db } from '@/lib/firebaseAdmin';
 import { generateToken, JWTPayload } from '@/lib/jwt';
 
 /**
@@ -20,6 +20,37 @@ function sanitizeInput(input: string): string {
   return input.trim().replace(/[<>]/g, '');
 }
 
+/**
+ * Verify Google ID token using Google's tokeninfo endpoint
+ */
+async function verifyGoogleToken(idToken: string) {
+  try {
+    // Verify with Google's tokeninfo endpoint
+    const response = await fetch(
+      `https://www.googleapis.com/oauth2/v1/tokeninfo?id_token=${idToken}`
+    );
+
+    if (!response.ok) {
+      throw new Error('Token verification failed');
+    }
+
+    const data = await response.json();
+
+    if (data.error) {
+      throw new Error(data.error_description || 'Token verification failed');
+    }
+
+    return {
+      uid: data.user_id,
+      email: data.email,
+      name: data.name,
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Token verification failed';
+    throw new Error(`Failed to verify Google token: ${message}`);
+  }
+}
+
 export async function POST(request: NextRequest) {
   try {
     // Get Authorization header
@@ -33,13 +64,13 @@ export async function POST(request: NextRequest) {
 
     const idToken = authHeader.substring(7);
 
-    // Verify Firebase ID token
-    let decodedToken;
+    // Verify Google ID token
+    let tokenData;
     try {
-      decodedToken = await adminAuth.verifyIdToken(idToken);
-    } catch {
+      tokenData = await verifyGoogleToken(idToken);
+    } catch (error) {
       return NextResponse.json(
-        { error: 'Invalid or expired token' },
+        { error: error instanceof Error ? error.message : 'Invalid or expired token' },
         { status: 401 }
       );
     }
@@ -61,13 +92,13 @@ export async function POST(request: NextRequest) {
     const sanitizedCompany = sanitizeInput(company || 'Google Sign-In User');
 
     // Check if user already exists in Firestore
-    const existingUser = await db.collection('users').doc(decodedToken.uid).get();
+    const existingUser = await db.collection('users').doc(tokenData.uid).get();
 
     if (!existingUser.exists) {
       // Create new user profile
-      await db.collection('users').doc(decodedToken.uid).set({
-        userId: decodedToken.uid,
-        firebaseUID: decodedToken.uid,
+      await db.collection('users').doc(tokenData.uid).set({
+        userId: tokenData.uid,
+        firebaseUID: tokenData.uid,
         email: sanitizedEmail,
         name: `${sanitizedFirstName} ${sanitizedLastName}`,
         firstName: sanitizedFirstName,
@@ -81,7 +112,7 @@ export async function POST(request: NextRequest) {
 
       // Log the signin for audit
       await db.collection('audit_logs').add({
-        userId: decodedToken.uid,
+        userId: tokenData.uid,
         action: 'google_signin',
         timestamp: new Date(),
         ipAddress: getClientIP(request),
@@ -90,14 +121,14 @@ export async function POST(request: NextRequest) {
       });
     } else {
       // Update existing user
-      await db.collection('users').doc(decodedToken.uid).update({
+      await db.collection('users').doc(tokenData.uid).update({
         updatedAt: new Date(),
         lastLogin: new Date(),
       });
 
       // Log the signin for audit
       await db.collection('audit_logs').add({
-        userId: decodedToken.uid,
+        userId: tokenData.uid,
         action: 'google_signin',
         timestamp: new Date(),
         ipAddress: getClientIP(request),
@@ -107,18 +138,18 @@ export async function POST(request: NextRequest) {
     }
 
     // Fetch user profile
-    const userDoc = await db.collection('users').doc(decodedToken.uid).get();
+    const userDoc = await db.collection('users').doc(tokenData.uid).get();
     const userData = userDoc.data();
 
     // Create JWT payload
     const payload: JWTPayload = {
-      userId: decodedToken.uid,
-      userEmail: decodedToken.email || sanitizedEmail,
+      userId: tokenData.uid,
+      userEmail: tokenData.email || sanitizedEmail,
       userName: userData?.name || `${sanitizedFirstName} ${sanitizedLastName}`,
       userPhone: userData?.phone || phone || '',
       userCompany: userData?.company || sanitizedCompany,
       accountType: 'organizer',
-      firebaseUID: decodedToken.uid,
+      firebaseUID: tokenData.uid,
     };
 
     const token = generateToken(payload);
@@ -128,7 +159,7 @@ export async function POST(request: NextRequest) {
       {
         success: true,
         user: {
-          id: decodedToken.uid,
+          id: tokenData.uid,
           email: sanitizedEmail,
           name: `${sanitizedFirstName} ${sanitizedLastName}`,
           company: sanitizedCompany,
@@ -152,3 +183,4 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }
+

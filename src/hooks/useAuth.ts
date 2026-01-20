@@ -31,14 +31,20 @@ export function useAuth(redirectTo?: string) {
           const data = await response.json();
           setUser(data.user);
           setIsAuthenticated(true);
-          console.log('[useAuth] User authenticated:', data.user);
+          if (process.env.NODE_ENV === 'development') {
+            console.debug('[useAuth] User authenticated');
+          }
         } else {
           setUser(null);
           setIsAuthenticated(false);
-          console.log('[useAuth] Not authenticated, status:', response.status);
+          if (process.env.NODE_ENV === 'development') {
+            console.debug('[useAuth] Not authenticated, status:', response.status);
+          }
           // Redirect to sign-up if redirectTo is specified and user is not authenticated
           if (redirectTo) {
-            console.log('[useAuth] Redirecting to:', redirectTo);
+            if (process.env.NODE_ENV === 'development') {
+              console.debug('[useAuth] Redirecting to:', redirectTo);
+            }
             router.push(redirectTo);
           }
         }
