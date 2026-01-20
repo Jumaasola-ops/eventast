@@ -103,7 +103,8 @@ export async function POST(request: NextRequest) {
       );
 
       if (!firebaseResponse.ok) {
-        await firebaseResponse.json();
+        const errorData = await firebaseResponse.json();
+        console.error('[signin] Firebase error:', errorData);
         return NextResponse.json(
           { error: 'Invalid email or password' },
           { status: 401 }
@@ -120,6 +121,7 @@ export async function POST(request: NextRequest) {
       const userDoc = await db.collection('users').doc(decodedToken.uid).get();
 
       if (!userDoc.exists) {
+        console.error('[signin] User profile not found for UID:', decodedToken.uid);
         return NextResponse.json(
           { error: 'User profile not found' },
           { status: 404 }
@@ -168,15 +170,17 @@ export async function POST(request: NextRequest) {
       // Set secure HttpOnly cookie
       response.cookies.set('auth_token', token, {
         httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'strict',
+        secure: process.env.NODE_ENV === 'production', // false in development
+        sameSite: 'lax', // Changed from 'strict' to 'lax' for better cookie persistence
         maxAge: 7 * 24 * 60 * 60, // 7 days
         path: '/',
       });
 
+      console.log('[signin] Cookie set successfully, auth_token length:', token.length);
+
       return response;
     } catch (firebaseError) {
-      console.error('Firebase authentication error:', firebaseError);
+      console.error('[signin] Firebase authentication error:', firebaseError);
       return NextResponse.json(
         { error: 'Authentication failed' },
         { status: 401 }

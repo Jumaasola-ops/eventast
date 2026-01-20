@@ -14,6 +14,7 @@ export function useAuth(redirectTo?: string) {
   const router = useRouter();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
 
   useEffect(() => {
     const checkAuth = async () => {
@@ -29,16 +30,22 @@ export function useAuth(redirectTo?: string) {
         if (response.ok) {
           const data = await response.json();
           setUser(data.user);
+          setIsAuthenticated(true);
+          console.log('[useAuth] User authenticated:', data.user);
         } else {
           setUser(null);
+          setIsAuthenticated(false);
+          console.log('[useAuth] Not authenticated, status:', response.status);
           // Redirect to sign-up if redirectTo is specified and user is not authenticated
           if (redirectTo) {
+            console.log('[useAuth] Redirecting to:', redirectTo);
             router.push(redirectTo);
           }
         }
       } catch (error) {
-        console.error('Auth check error:', error);
+        console.error('[useAuth] Auth check error:', error);
         setUser(null);
+        setIsAuthenticated(false);
         if (redirectTo) {
           router.push(redirectTo);
         }
@@ -64,5 +71,5 @@ export function useAuth(redirectTo?: string) {
     }
   };
 
-  return { user, loading, isAuthenticated: user !== null, logout };
+  return { user, loading, isAuthenticated, logout };
 }

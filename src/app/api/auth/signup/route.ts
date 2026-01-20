@@ -76,10 +76,13 @@ function validateName(name: string): boolean {
 }
 
 /**
- * Validate phone format
+ * Validate phone format (E.164 or basic format)
  */
 function validatePhone(phone: string): boolean {
-  return /^\+?[1-9]\d{1,14}$/.test(phone.replace(/[\s-]/g, ''));
+  if (!phone) return true; // Optional field
+  // Allow various phone formats: +1234567890, 1234567890, etc.
+  const cleaned = phone.replace(/[\s+\-()]/g, '');
+  return cleaned.length >= 7 && /^[0-9+]+$/.test(cleaned);
 }
 
 export async function POST(request: NextRequest) {
@@ -97,9 +100,9 @@ export async function POST(request: NextRequest) {
     const { firstName, lastName, email, company, phone, password } = body;
 
     // Validate required fields
-    if (!firstName || !lastName || !email || !company || !password || !phone) {
+    if (!firstName || !lastName || !email || !company || !password) {
       return NextResponse.json(
-        { error: 'All fields are required' },
+        { error: 'First name, last name, email, company, and password are required' },
         { status: 400 }
       );
     }
@@ -120,8 +123,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Validate phone
-    if (!validatePhone(phone)) {
+    // Validate phone only if provided
+    if (phone && !validatePhone(phone)) {
       return NextResponse.json(
         { error: 'Invalid phone number format' },
         { status: 400 }
@@ -265,8 +268,8 @@ export async function POST(request: NextRequest) {
     // Set secure HttpOnly cookie
     response.cookies.set('auth_token', token, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'strict',
+      secure: process.env.NODE_ENV === 'production', // false in development
+      sameSite: 'lax', // Changed from 'strict' to 'lax' for better cookie persistence
       maxAge: 7 * 24 * 60 * 60, // 7 days
       path: '/',
     });

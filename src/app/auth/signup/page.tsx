@@ -161,32 +161,51 @@ export default function SignUpPage() {
     setError('');
     
     try {
-      const response = await fetch('/api/auth/signup', {
+      // Dynamically import Firebase modules
+      const { signInWithPopup, GoogleAuthProvider } = await import('firebase/auth');
+      const { auth } = await import('@/lib/firebase');
+
+      const provider = new GoogleAuthProvider();
+      const result = await signInWithPopup(auth, provider);
+      
+      const user = result.user;
+      const email = user.email;
+      const name = user.displayName || 'User';
+      const [firstName, ...lastNameParts] = name.split(' ');
+      const lastName = lastNameParts.join(' ') || 'Organizer';
+
+      // Get ID token for backend
+      const idToken = await user.getIdToken();
+
+      // Create user profile on backend
+      const response = await fetch('/api/auth/google', {
         method: 'POST',
         credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
+          'Authorization': `Bearer ${idToken}`,
         },
         body: JSON.stringify({
-          firstName: 'Google',
-          lastName: 'Organizer',
-          email: 'organizer@gmail.com',
-          company: 'Google Company',
+          firstName,
+          lastName,
+          email,
+          company: 'Google Sign-In User',
           phone: '',
-          password: 'google-oauth-token',
         }),
       });
 
       if (!response.ok) {
-        throw new Error('Google authentication failed');
+        const data = await response.json();
+        throw new Error(data.error || 'Google authentication failed');
       }
 
-      setSuccess('Successfully authenticated with Google!');
+      setSuccess(`Welcome ${firstName}! Successfully authenticated with Google.`);
       setTimeout(() => {
         router.push('/dashboard');
       }, 1500);
     } catch (error) {
-      setError(error instanceof Error ? error.message : 'Google authentication failed. Please try again.');
+      const message = error instanceof Error ? error.message : 'Google authentication failed. Please try again.';
+      setError(message);
     } finally {
       setGoogleLoading(false);
     }

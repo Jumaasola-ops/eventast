@@ -115,8 +115,11 @@ export default function CreateEventPage() {
 
   // All hooks must be called before any conditional returns
   useEffect(() => {
-    // Check user is authenticated
-  }, [router]);
+    // Pre-fill organizer with user's name if available
+    if (user?.userName && !organizer) {
+      setOrganizer(user.userName);
+    }
+  }, [user?.userName]);
 
   // Derived values
   const mapSrc = venue ? `https://maps.google.com/maps?q=${encodeURIComponent(venue)}&output=embed` : "";
@@ -217,7 +220,9 @@ export default function CreateEventPage() {
         finalBannerUrl = uploadJson.url;
       }
 
-      const userId = localStorage.getItem('userId') || '';
+      // Use user's name as organizer if not explicitly set
+      const eventOrganizer = organizer.trim() || user?.userName || 'Unknown';
+      
       const payload = {
         title: title.trim(),
         category: category || undefined,
@@ -227,7 +232,7 @@ export default function CreateEventPage() {
         venue: venue.trim(),
         capacity: capacity ? Number(capacity) : undefined,
         description: description || undefined,
-        organizer: userId || organizer || undefined,
+        organizer: eventOrganizer,
         contact: contact || undefined,
         tickets: tiers.map((t) => ({ name: t.name || "General", price: t.price || "0" })),
       };
