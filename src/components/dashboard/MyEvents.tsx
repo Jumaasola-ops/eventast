@@ -2,7 +2,6 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import Image from 'next/image';
-import { useAuth } from '@/hooks/useAuth';
 import { DeleteRounded, EditRounded, AnalyticsRounded, EventRounded } from '@mui/icons-material';
 import { useRouter } from 'next/navigation';
 
@@ -20,7 +19,6 @@ interface Event {
 }
 
 export default function MyEvents() {
-  const { user } = useAuth();
   const router = useRouter();
   const [events, setEvents] = useState<Event[]>([]);
   const [loading, setLoading] = useState(true);
