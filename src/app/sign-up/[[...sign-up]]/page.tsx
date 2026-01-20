@@ -3,6 +3,24 @@ import { useState, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
+// Decode JWT token (Google credential)
+function decodeJWT(token: string) {
+  try {
+    const base64Url = token.split('.')[1];
+    const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+    const jsonPayload = decodeURIComponent(
+      atob(base64)
+        .split('')
+        .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+        .join('')
+    );
+    return JSON.parse(jsonPayload);
+  } catch (error) {
+    console.error('Failed to decode JWT:', error);
+    return null;
+  }
+}
+
 export default function Page() {
   const [formData, setFormData] = useState({
     firstName: '',
@@ -111,52 +129,83 @@ export default function Page() {
     setLoading(true);
 
     try {
-      // Simulate API call
-      await new Promise(resolve => setTimeout(resolve, 800));
-      
-      // Store user info in localStorage
-      const userId = 'user_' + Date.now();
-      localStorage.setItem('userEmail', formData.email);
-      localStorage.setItem('userId', userId);
-      localStorage.setItem('userName', `${formData.firstName} ${formData.lastName}`);
-      localStorage.setItem('userPhone', formData.phone);
-      localStorage.setItem('userCompany', formData.company);
-      localStorage.setItem('accountType', 'organizer');
-      
+      const response = await fetch('/api/auth/signup', {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          firstName: formData.firstName,
+          lastName: formData.lastName,
+          email: formData.email,
+          company: formData.company,
+          phone: formData.phone,
+          password: formData.password,
+        }),
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.error || 'Sign up failed');
+      }
+
+      await response.json();
       setSuccess(`Welcome ${formData.firstName}! Your organizer account has been created.`);
       
       setTimeout(() => {
         router.push('/dashboard');
       }, 1500);
-    } catch {
-      setError('Sign up failed. Please try again.');
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Sign up failed. Please try again.');
     } finally {
       setLoading(false);
     }
   }
 
-  const handleGoogleSignUp = async () => {
+  const handleGoogleSignUp = async (credentialResponse: any) => {
     setGoogleLoading(true);
     setError('');
     
     try {
-      // Simulate Google OAuth flow
-      await new Promise(resolve => setTimeout(resolve, 1200));
-      
-      // In production, use @react-oauth/google package
-      // For now, simulate successful Google sign-up
-      const userId = 'user_' + Date.now();
-      localStorage.setItem('userEmail', 'organizer@gmail.com');
-      localStorage.setItem('userId', userId);
-      localStorage.setItem('userName', 'Google Organizer');
-      localStorage.setItem('accountType', 'organizer');
-      
+      if (!credentialResponse?.credential) {
+        throw new Error('Failed to get Google credentials');
+      }
+
+      // Decode the JWT to extract user info
+      const decoded = decodeJWT(credentialResponse.credential);
+      if (!decoded) {
+        throw new Error('Failed to decode Google credentials');
+      }
+
+      const response = await fetch('/api/auth/google', {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${credentialResponse.credential}`,
+        },
+        body: JSON.stringify({
+          firstName: decoded.given_name || '',
+          lastName: decoded.family_name || '',
+          email: decoded.email || '',
+          company: '',
+          phone: '',
+        }),
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.error || 'Google sign-up failed');
+      }
+
+      await response.json();
       setSuccess('Successfully signed up with Google as an organizer!');
       setTimeout(() => {
         router.push('/dashboard');
       }, 1500);
-    } catch {
-      setError('Google sign-up failed. Please try again.');
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Google sign-up failed. Please try again.');
     } finally {
       setGoogleLoading(false);
     }
