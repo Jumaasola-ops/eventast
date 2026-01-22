@@ -1,8 +1,18 @@
 import nodemailer from 'nodemailer';
+import sgMail from '@sendgrid/mail';
 import QRCode from 'qrcode';
 import { PDFDocument, rgb } from 'pdf-lib';
 
-const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM, SITE_URL } = process.env as Record<string, string | undefined>;
+const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM, SITE_URL, SENDGRID_API_KEY } = process.env as Record<string, string | undefined>;
+
+// Configure SendGrid if API key is available
+if (SENDGRID_API_KEY) {
+  sgMail.setApiKey(SENDGRID_API_KEY);
+}
+
+function hasSendGridEnv() {
+  return Boolean(SENDGRID_API_KEY);
+}
 
 function hasSmtpEnv() {
   return Boolean(SMTP_HOST && SMTP_PORT && SMTP_USER && SMTP_PASS && SMTP_FROM);
@@ -183,9 +193,42 @@ export async function sendTicketEmail(params: {
       <p style="margin:8px 0 0;color:#9ca3af;font-size:11px;">This is an automated message. Please do not reply to this email.</p>
     </div>`;
 
+    const pdfAttachment = {
+      filename: `EventAST-Ticket-${booking.code}.pdf`,
+      content: Buffer.from(pdfBytes),
+      contentType: 'application/pdf',
+    };
+
+    // Try SendGrid first (better deliverability)
+    if (hasSendGridEnv()) {
+      try {
+        await sgMail.send({
+          to,
+          from: SMTP_FROM || 'noreply@eventast.com',
+          subject: `Your Ticket: ${event.title} - ${booking.code}`,
+          html,
+          attachments: [
+            {
+              content: Buffer.from(pdfBytes).toString('base64'),
+              filename: pdfAttachment.filename,
+              type: 'application/pdf',
+              disposition: 'attachment',
+            },
+          ],
+        });
+
+        console.log('[email] SendGrid - Ticket sent successfully', { to, bookingCode: booking.code });
+        return { messageId: `sendgrid-${Date.now()}` };
+      } catch (sendgridError) {
+        console.error('[email] SendGrid failed, falling back to SMTP:', sendgridError);
+        // Fall through to SMTP fallback
+      }
+    }
+
+    // Fallback to SMTP (Gmail, Yahoo, Outlook, etc.)
     const transport = await getTransport();
     if (!transport) {
-      console.warn('[email] SMTP env not configured. Skipping send.', { to, event, booking });
+      console.warn('[email] No email provider configured. Skipping send.', { to, event, booking });
       return { skipped: true };
     }
 
@@ -194,9 +237,7 @@ export async function sendTicketEmail(params: {
       to,
       subject: `Your Ticket: ${event.title} - ${booking.code}`,
       html,
-      attachments: [
-        { filename: `EventAST-Ticket-${booking.code}.pdf`, content: Buffer.from(pdfBytes), contentType: 'application/pdf' },
-      ],
+      attachments: [pdfAttachment],
     });
 
     console.log('[email] Ticket sent successfully', { messageId: info.messageId, to, bookingCode: booking.code });
