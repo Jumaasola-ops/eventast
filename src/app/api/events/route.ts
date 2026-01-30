@@ -2,36 +2,41 @@ import { NextRequest, NextResponse } from 'next/server';
 import { listEvents as listMemoryEvents, createEvent as createMemoryEvent } from '@/lib/db';
 import { supabase, supabaseAdmin, ensureBaseTables, ensurePerEventTables } from '@/lib/supabase';
 import { verifyToken } from '@/lib/jwt';
+import { cachedQuery, clearCachePattern } from '@/lib/cache';
 
 export async function GET() {
-  // Prefer Supabase if configured; fallback to in-memory store.
-  // Use service role key for reading if available (bypasses RLS policies)
+  // Use cache for events list (10-minute TTL)
   const client = supabaseAdmin || supabase;
   if (client) {
     try {
       console.log('[GET /api/events] Fetching from Supabase...');
-      const { data, error } = await client.from('events').select('*').order('date', { ascending: true });
-      if (error) {
-        console.error('[GET /api/events] Supabase error:', error.message, error.details);
-        throw error;
-      }
-      console.log('[GET /api/events] Raw data from Supabase:', data?.length, 'events');
-      // Sanitize tickets field to ensure valid JSON for each event
-      const events = (data ?? []).map((event: any) => {
-        try {
-          const sanitized = {
-            ...event,
-            tickets: Array.isArray(event.tickets) 
-              ? event.tickets 
-              : (typeof event.tickets === 'string' ? JSON.parse(event.tickets) : [])
-          };
-          return sanitized;
-        } catch (e) {
-          console.error('[GET /api/events] Error sanitizing event:', event.id, e);
-          return { ...event, tickets: [] };
-        }
-      });
-      console.log('[GET /api/events] Returning', events.length, 'sanitized events');
+      const events = await cachedQuery(
+        'events:list',
+        [],
+        async () => {
+          const { data, error } = await client.from('events').select('*').order('date', { ascending: true });
+          if (error) {
+            console.error('[GET /api/events] Supabase error:', error.message, error.details);
+            throw error;
+          }
+          // Sanitize tickets field to ensure valid JSON for each event
+          return (data ?? []).map((event: any) => {
+            try {
+              return {
+                ...event,
+                tickets: Array.isArray(event.tickets) 
+                  ? event.tickets 
+                  : (typeof event.tickets === 'string' ? JSON.parse(event.tickets) : [])
+              };
+            } catch (e) {
+              console.error('[GET /api/events] Error sanitizing event:', event.id, e);
+              return { ...event, tickets: [] };
+            }
+          });
+        },
+        10 * 60 * 1000 // 10-minute cache TTL
+      );
+      console.log('[GET /api/events] Returning', events.length, 'events from cache');
       return NextResponse.json({ events });
     } catch (e: unknown) {
       const message = e instanceof Error ? e.message : 'Failed to fetch events';
@@ -137,6 +142,10 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ event: mem }, { status: 201 });
       }
       console.log('[POST /api/events] Event created in Supabase:', data);
+      
+      // Clear events cache after creating new event
+      clearCachePattern('events');
+      
       try {
         const eventId = String((data as Record<string, unknown>).id as string);
         await ensurePerEventTables(eventId);

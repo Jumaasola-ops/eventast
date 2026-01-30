@@ -3,13 +3,27 @@ import path from "path";
 
 const nextConfig: NextConfig = {
   outputFileTracingRoot: path.join(__dirname),
+  
+  // Image optimization settings for better performance
   images: {
     remotePatterns: [
       {
         protocol: "https",
         hostname: "images.unsplash.com",
       },
+      {
+        protocol: "https",
+        hostname: "*.supabase.co",
+      },
     ],
+    // Enable optimized images with modern formats (AVIF, WebP)
+    formats: ['image/avif', 'image/webp'],
+  },
+
+  // Experimental optimizations
+  experimental: {
+    // Enable edge runtime for API routes if needed
+    esmExternals: true,
   },
 };
 

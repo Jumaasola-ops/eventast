@@ -1,5 +1,6 @@
 import { ensureBaseTables, ensurePerEventTables, getPg, supabase } from './supabase';
 import { sendTicketEmail } from './email';
+import { cachedQuery, clearCachePattern } from './cache';
 
 function uid(prefix = 'id') {
   return `${prefix}_${Math.random().toString(36).slice(2, 9)}`.toUpperCase();
@@ -157,16 +158,28 @@ export async function finalizeBookingFromSession(params: {
       session.id,
     ]);
 
-    // Fetch event for email
+    // Clear booking-related cache after creation
+    clearCachePattern('booking');
+    clearCachePattern('bookings')
+
+    // Fetch event for email with caching (5-minute TTL)
     let eventTitle = '';
     let eventDate: string | undefined = undefined;
     let eventTime: string | undefined = undefined;
     let eventVenue: string | undefined = undefined;
     if (supabase) {
-      const { data: event } = await supabase.from('events').select('*').eq('id', eventId).single();
-      if (event) {
+      const cachedEvent = await cachedQuery(
+        'event',
+        [eventId],
+        async () => {
+          const { data: event } = await supabase!.from('events').select('*').eq('id', eventId).single();
+          return event;
+        },
+        5 * 60 * 1000 // 5-minute cache TTL
+      );
+      if (cachedEvent) {
         type EventRow = { title?: string; date?: string; time?: string | null; venue?: string };
-        const ev = event as unknown as EventRow;
+        const ev = cachedEvent as unknown as EventRow;
         eventTitle = String(ev.title ?? '');
         eventDate = ev.date ?? undefined;
         eventTime = ev.time ?? undefined;

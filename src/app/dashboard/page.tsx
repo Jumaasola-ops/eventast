@@ -1,13 +1,45 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import MyBookings from '../../components/dashboard/MyBookings';
-import ETickets from '../../components/dashboard/ETickets';
-import PaymentHistory from '../../components/dashboard/PaymentHistory';
-import ProfileManagement from '../../components/dashboard/ProfileManagement';
-import MyEvents from '../../components/dashboard/MyEvents';
+import dynamic from 'next/dynamic';
 import { CalendarMonthRounded, ConfirmationNumberRounded, CreditCardRounded, PersonRounded, EventRounded } from '@mui/icons-material';
 import { useAuth } from '@/hooks/useAuth';
+
+// Dynamic imports for code splitting - reduces initial bundle size
+const MyBookings = dynamic(() => import('../../components/dashboard/MyBookings'), {
+  loading: () => <DashboardSkeleton />,
+  ssr: true,
+});
+
+const ETickets = dynamic(() => import('../../components/dashboard/ETickets'), {
+  loading: () => <DashboardSkeleton />,
+  ssr: true,
+});
+
+const PaymentHistory = dynamic(() => import('../../components/dashboard/PaymentHistory'), {
+  loading: () => <DashboardSkeleton />,
+  ssr: true,
+});
+
+const ProfileManagement = dynamic(() => import('../../components/dashboard/ProfileManagement'), {
+  loading: () => <DashboardSkeleton />,
+  ssr: true,
+});
+
+const MyEvents = dynamic(() => import('../../components/dashboard/MyEvents'), {
+  loading: () => <DashboardSkeleton />,
+  ssr: true,
+});
+
+// Skeleton loader for better UX during dynamic component loading
+function DashboardSkeleton() {
+  return (
+    <div className="space-y-4">
+      <div className="bg-gray-200 animate-pulse h-40 rounded-lg" />
+      <div className="bg-gray-200 animate-pulse h-24 rounded-lg" />
+    </div>
+  );
+}
 
 type DashboardTab = 'bookings' | 'tickets' | 'payments' | 'profile' | 'events';
 
