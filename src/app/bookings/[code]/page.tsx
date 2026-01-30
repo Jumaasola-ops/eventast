@@ -4,12 +4,15 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import QRCode from "qrcode";
 import Image from "next/image";
+import { UserTierBadge } from "@/components/UserTierBadge";
+import type { UserTierLevel } from "@/types/userTier";
 
 type Booking = {
   code: string;
   userEmail: string;
   userName?: string | null;
   tier: string;
+  userTier?: UserTierLevel;
   price: number;
   quantity: number;
   total: number;
@@ -33,6 +36,7 @@ export default function BookingConfirmationPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<ApiResponse | null>(null);
+  const [userTier, setUserTier] = useState<UserTierLevel | null>(null);
   const [qr, setQr] = useState<string | null>(null);
 
   useEffect(() => {
@@ -44,7 +48,19 @@ export default function BookingConfirmationPage() {
         const json = isJson ? await res.json() : null;
         if (!res.ok) throw new Error(json?.error || 'Failed to load booking');
         if (!isJson) throw new Error('Unexpected response from server');
-        if (mounted) setData(json as ApiResponse);
+        if (mounted) {
+          setData(json as ApiResponse);
+          // Fetch user tier
+          if (json?.booking?.userEmail) {
+            const tierRes = await fetch(
+              `/api/users/tier?email=${encodeURIComponent(json.booking.userEmail)}`
+            );
+            if (tierRes.ok) {
+              const tierData = await tierRes.json();
+              setUserTier(tierData.tier?.tier_level || 'GENERAL');
+            }
+          }
+        }
         const origin = typeof window !== 'undefined' ? window.location.origin : '';
         const ticketUrl = `${origin}/bookings/${encodeURIComponent(String(code))}`;
         const url = await QRCode.toDataURL(ticketUrl, { width: 256, margin: 1 });
@@ -134,6 +150,14 @@ export default function BookingConfirmationPage() {
             <div>
               <h2 className="text-2xl font-bold">{event?.title}</h2>
             </div>
+
+            {/* Customer Tier Badge */}
+            {userTier && (
+              <div className="flex items-center gap-2">
+                <p className="text-sm text-gray-600 font-medium">Your Status:</p>
+                <UserTierBadge tier={userTier} showDiscount />
+              </div>
+            )}
 
             {/* Event Details Grid */}
             <div className="grid grid-cols-2 gap-4 py-6 border-y border-gray-200">

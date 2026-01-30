@@ -11,6 +11,7 @@ export type FinalizeResult = {
     userEmail: string;
     userName: string | null;
     tier: string;
+    userTier: string;
     price: number;
     quantity: number;
     total: number;
@@ -79,6 +80,7 @@ export async function finalizeBookingFromSession(params: {
             userEmail: String(row.user_email),
             userName: (row.user_name ?? null) as string | null,
             tier: String(row.tier),
+            userTier: String(row.tier),
             price: Number(row.price),
             quantity: Number(row.quantity),
             total: Number(row.total),
@@ -184,6 +186,7 @@ export async function finalizeBookingFromSession(params: {
         userEmail: String(session.user_email),
         userName: (session.user_name ?? null) as string | null,
         tier: String(session.tier),
+        userTier: String(session.tier),
         price,
         quantity,
         total,

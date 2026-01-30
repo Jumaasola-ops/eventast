@@ -1,11 +1,21 @@
 'use client';
 
-import { useEffect, useMemo, useState, Suspense } from 'react';
+import { useEffect, useMemo, useState, Suspense, memo, useCallback } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { GroupRounded, AttachMoneyRounded, ConfirmationNumberRounded, TrendingUpRounded } from '@mui/icons-material';
+import { GroupRounded, AttachMoneyRounded, ConfirmationNumberRounded, TrendingUpRounded, RefreshRounded } from '@mui/icons-material';
+
+// Utility: Format currency
+const formatCurrency = (value: number) => {
+  return new Intl.NumberFormat('en-KE', {
+    style: 'currency',
+    currency: 'KES',
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  }).format(value);
+};
 
 // Simple chart components (SVG)
-function LineChart({ data, width = 600, height = 160, color = '#10b981' }: { data: number[]; width?: number; height?: number; color?: string }) {
+const LineChart = memo(function LineChart({ data, width = 600, height = 160, color = '#10b981' }: { data: number[]; width?: number; height?: number; color?: string }) {
   const max = Math.max(...data, 1);
   const stepX = width / Math.max(data.length - 1, 1);
   const points = data
@@ -16,9 +26,9 @@ function LineChart({ data, width = 600, height = 160, color = '#10b981' }: { dat
       <polyline fill="none" stroke={color} strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" points={points} />
     </svg>
   );
-}
+});
 
-function BarChart({ data, labels, height = 180 }: { data: number[]; labels: string[]; height?: number }) {
+const BarChart = memo(function BarChart({ data, labels, height = 180 }: { data: number[]; labels: string[]; height?: number }) {
   const max = Math.max(...data, 1);
   return (
     <div className="flex items-end gap-3 h-48">
@@ -30,9 +40,9 @@ function BarChart({ data, labels, height = 180 }: { data: number[]; labels: stri
       ))}
     </div>
   );
-}
+});
 
-function PieChart({ slices }: { slices: { label: string; value: number; color: string }[] }) {
+const PieChart = memo(function PieChart({ slices }: { slices: { label: string; value: number; color: string }[] }) {
   const total = slices.reduce((s, x) => s + x.value, 0) || 1;
   let acc = 0;
   const radius = 60;
@@ -67,7 +77,7 @@ function PieChart({ slices }: { slices: { label: string; value: number; color: s
       </div>
     </div>
   );
-}
+});
 
 function AnalyticsClient() {
   const search = useSearchParams();
@@ -85,26 +95,33 @@ function AnalyticsClient() {
   };
   const [data, setData] = useState<AnalyticsPayload | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
-    async function load() {
-      if (!eventId) return;
-      setLoading(true);
-      setError(null);
-      try {
-        const res = await fetch(`/api/events/${encodeURIComponent(eventId)}/analytics`, { cache: 'no-store' });
-        const json = await res.json();
-        if (!res.ok) throw new Error(json?.error || 'Failed to load analytics');
-        if (!cancelled) setData(json);
-      } catch (e: unknown) {
-        if (!cancelled) setError(e instanceof Error ? e.message : 'Failed to load analytics');
-      } finally {
-        if (!cancelled) setLoading(false);
+  const loadAnalytics = useCallback(async (retry = 0) => {
+    if (!eventId) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/events/${encodeURIComponent(eventId)}/analytics`, {
+        cache: 'no-store',
+        signal: AbortSignal.timeout(10000), // 10s timeout
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json?.error || 'Failed to load analytics');
+      setData(json);
+    } catch (e: unknown) {
+      const errorMsg = e instanceof Error ? e.message : 'Failed to load analytics';
+      setError(errorMsg);
+      // Auto-retry once on failure
+      if (retry === 0) {
+        setTimeout(() => loadAnalytics(1), 1000);
       }
+    } finally {
+      setLoading(false);
     }
-    load();
-    return () => { cancelled = true; };
   }, [eventId]);
+
+  useEffect(() => {
+    loadAnalytics();
+  }, [loadAnalytics]);
 
   const dailyTickets = useMemo(() => (data?.salesOverTime ?? []).map((d) => Number(d.tickets)), [data]);
   const dailyRevenue = useMemo(() => (data?.salesOverTime ?? []).map((d) => Number(d.revenue)), [data]);
@@ -123,6 +140,25 @@ function AnalyticsClient() {
       </header>
 
       <main className="max-w-7xl mx-auto px-6 py-8 space-y-8">
+        {/* Header with refresh button */}
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          {!eventId && (
+            <div className="rounded-xl p-4 bg-yellow-50 border border-yellow-200 text-yellow-900 flex-1">
+              Provide an eventId in the URL, e.g. /organizer/analytics?eventId=YOUR_EVENT_ID
+            </div>
+          )}
+          {data && (
+            <button
+              onClick={() => loadAnalytics()}
+              disabled={loading}
+              className="ml-auto px-4 py-2 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 flex items-center gap-2 text-sm"
+            >
+              <RefreshRounded className={`text-sm ${loading ? 'animate-spin' : ''}`} />
+              Refresh
+            </button>
+          )}
+        </div>
+
         {/* Event selector hint */}
         {!eventId && (
           <div className="rounded-xl p-4 bg-yellow-50 border border-yellow-200 text-yellow-900">
@@ -147,7 +183,7 @@ function AnalyticsClient() {
               </div>
               <div className="rounded-xl p-5 bg-white shadow border border-emerald-900/10">
                 <div className="text-sm text-emerald-700/80">Revenue</div>
-                <div className="text-2xl font-bold mt-1 flex items-center gap-2"><AttachMoneyRounded fontSize="small" /> {data.totals.revenue.toLocaleString()}</div>
+                <div className="text-2xl font-bold mt-1 flex items-center gap-2"><AttachMoneyRounded fontSize="small" /> {formatCurrency(data.totals.revenue)}</div>
               </div>
               <div className="rounded-xl p-5 bg-white shadow border border-emerald-900/10">
                 <div className="text-sm text-emerald-700/80">Unique Buyers</div>
