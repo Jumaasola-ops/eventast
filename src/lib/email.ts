@@ -2,6 +2,7 @@ import nodemailer from 'nodemailer';
 import sgMail from '@sendgrid/mail';
 import QRCode from 'qrcode';
 import { PDFDocument, rgb } from 'pdf-lib';
+import { getTicketEmailTemplate, getEmailConfig, getPaymentConfirmationTemplate, getEventReminderTemplate, getCancellationTemplate, getSupportResponseTemplate } from './emailTemplates';
 
 const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM, SITE_URL, SENDGRID_API_KEY } = process.env as Record<string, string | undefined>;
 
@@ -154,6 +155,7 @@ export async function sendTicketEmail(params: {
   transactionId?: string;
 }) {
   const { to, event, booking } = params;
+  const config = getEmailConfig();
 
   try {
     // Generate PDF ticket
@@ -174,24 +176,21 @@ export async function sendTicketEmail(params: {
     // Build ticket URL
     const ticketUrl = SITE_URL ? `${SITE_URL.replace(/\/$/, '')}/bookings/${encodeURIComponent(booking.code)}` : '';
 
-    const html = `
-    <div style="font-family:Arial,Helvetica,sans-serif;max-width:640px;margin:0 auto;padding:16px;">
-      <h2 style="color:#065f46;margin:0 0 8px;">Your E‑Ticket - ${event.title}</h2>
-      <p style="margin:4px 0 12px;color:#111827">Thank you for your booking! Your PDF ticket is attached below. Please download and keep it safe.</p>
-      <div style="border:2px solid #10b981;border-radius:12px;padding:16px;background:#f0fdf4;">
-        <h3 style="margin:0 0 8px;color:#059669">Booking Details</h3>
-        <table style="width:100%;font-size:14px;color:#111827">
-          <tr><td style="padding:6px 0;width:140px;color:#065f46;font-weight:600">Ticket Code</td><td><strong>${booking.code}</strong></td></tr>
-          <tr><td style="padding:6px 0;color:#065f46;font-weight:600">Tier</td><td>${booking.tier}</td></tr>
-          <tr><td style="padding:6px 0;color:#065f46;font-weight:600">Quantity</td><td>${booking.quantity}</td></tr>
-          <tr><td style="padding:6px 0;color:#065f46;font-weight:600">Total</td><td>KES ${Number(booking.total).toFixed(2)}</td></tr>
-        </table>
-      </div>
-      ${ticketUrl ? `<p style="margin:12px 0 0;text-align:center;"><a href="${ticketUrl}" style="display:inline-block;background:#10b981;color:#ffffff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:600">View Online Ticket</a></p>` : ''}
-      <hr style="border:none;border-top:1px solid #d1d5db;margin:16px 0;">
-      <p style="margin:12px 0 0;color:#6b7280;font-size:12px;"><strong>Important:</strong> Present your ticket (PDF or QR code) at entry. Check in 15 minutes before the event starts.</p>
-      <p style="margin:8px 0 0;color:#9ca3af;font-size:11px;">This is an automated message. Please do not reply to this email.</p>
-    </div>`;
+    // Use the new email template
+    const html = getTicketEmailTemplate({
+      config,
+      eventTitle: event.title,
+      eventDate: event.date,
+      eventTime: event.time,
+      eventVenue: event.venue,
+      ticketCode: booking.code,
+      tier: booking.tier,
+      quantity: booking.quantity,
+      totalPrice: booking.total,
+      customerName: params.customerName || to,
+      ticketUrl,
+      qrCodeUrl: undefined, // QR will be in PDF attachment
+    });
 
     const pdfAttachment = {
       filename: `EventAST-Ticket-${booking.code}.pdf`,
@@ -204,7 +203,7 @@ export async function sendTicketEmail(params: {
       try {
         await sgMail.send({
           to,
-          from: SMTP_FROM || 'noreply@eventast.com',
+          from: config.fromEmail,
           subject: `Your Ticket: ${event.title} - ${booking.code}`,
           html,
           attachments: [
@@ -233,7 +232,7 @@ export async function sendTicketEmail(params: {
     }
 
     const info = await transport.sendMail({
-      from: SMTP_FROM,
+      from: `${config.fromName} <${SMTP_FROM}>`,
       to,
       subject: `Your Ticket: ${event.title} - ${booking.code}`,
       html,
@@ -244,6 +243,210 @@ export async function sendTicketEmail(params: {
     return { messageId: info.messageId };
   } catch (error) {
     console.error('[email] Error sending ticket email:', error);
+    return { error: String(error) };
+  }
+}
+
+/**
+ * Send payment confirmation email
+ */
+export async function sendPaymentConfirmationEmail(params: {
+  to: string;
+  eventTitle: string;
+  amount: number;
+  paymentMethod: string;
+  reference: string;
+  customerName: string;
+  date: string;
+}) {
+  const config = getEmailConfig();
+  const html = getPaymentConfirmationTemplate({ config, ...params });
+
+  try {
+    if (hasSendGridEnv()) {
+      try {
+        await sgMail.send({
+          to: params.to,
+          from: config.fromEmail,
+          subject: `Payment Confirmed - ${params.eventTitle}`,
+          html,
+        });
+        console.log('[email] SendGrid - Payment confirmation sent', { to: params.to });
+        return { messageId: `sendgrid-${Date.now()}` };
+      } catch (error) {
+        console.error('[email] SendGrid failed, falling back to SMTP:', error);
+      }
+    }
+
+    const transport = await getTransport();
+    if (!transport) {
+      console.warn('[email] No email provider configured. Skipping send.');
+      return { skipped: true };
+    }
+
+    const info = await transport.sendMail({
+      from: `${config.fromName} <${SMTP_FROM}>`,
+      to: params.to,
+      subject: `Payment Confirmed - ${params.eventTitle}`,
+      html,
+    });
+
+    console.log('[email] Payment confirmation sent successfully', { messageId: info.messageId });
+    return { messageId: info.messageId };
+  } catch (error) {
+    console.error('[email] Error sending payment confirmation:', error);
+    return { error: String(error) };
+  }
+}
+
+/**
+ * Send event reminder email
+ */
+export async function sendEventReminderEmail(params: {
+  to: string;
+  eventTitle: string;
+  eventDate: string;
+  eventTime: string;
+  eventVenue: string;
+  ticketCode: string;
+  customerName: string;
+  ticketUrl?: string;
+  hoursUntilEvent: number;
+}) {
+  const config = getEmailConfig();
+  const html = getEventReminderTemplate({ config, ...params });
+
+  try {
+    if (hasSendGridEnv()) {
+      try {
+        await sgMail.send({
+          to: params.to,
+          from: config.fromEmail,
+          subject: `Reminder: ${params.eventTitle} is coming up!`,
+          html,
+        });
+        console.log('[email] SendGrid - Event reminder sent', { to: params.to });
+        return { messageId: `sendgrid-${Date.now()}` };
+      } catch (error) {
+        console.error('[email] SendGrid failed, falling back to SMTP:', error);
+      }
+    }
+
+    const transport = await getTransport();
+    if (!transport) {
+      return { skipped: true };
+    }
+
+    const info = await transport.sendMail({
+      from: `${config.fromName} <${SMTP_FROM}>`,
+      to: params.to,
+      subject: `Reminder: ${params.eventTitle} is coming up!`,
+      html,
+    });
+
+    console.log('[email] Event reminder sent successfully', { messageId: info.messageId });
+    return { messageId: info.messageId };
+  } catch (error) {
+    console.error('[email] Error sending event reminder:', error);
+    return { error: String(error) };
+  }
+}
+
+/**
+ * Send booking cancellation email
+ */
+export async function sendCancellationEmail(params: {
+  to: string;
+  eventTitle: string;
+  ticketCode: string;
+  refundAmount: number;
+  customerName: string;
+  reason?: string;
+}) {
+  const config = getEmailConfig();
+  const html = getCancellationTemplate({ config, ...params });
+
+  try {
+    if (hasSendGridEnv()) {
+      try {
+        await sgMail.send({
+          to: params.to,
+          from: config.fromEmail,
+          subject: `Booking Cancelled - ${params.eventTitle}`,
+          html,
+        });
+        console.log('[email] SendGrid - Cancellation email sent', { to: params.to });
+        return { messageId: `sendgrid-${Date.now()}` };
+      } catch (error) {
+        console.error('[email] SendGrid failed, falling back to SMTP:', error);
+      }
+    }
+
+    const transport = await getTransport();
+    if (!transport) {
+      return { skipped: true };
+    }
+
+    const info = await transport.sendMail({
+      from: `${config.fromName} <${SMTP_FROM}>`,
+      to: params.to,
+      subject: `Booking Cancelled - ${params.eventTitle}`,
+      html,
+    });
+
+    console.log('[email] Cancellation email sent successfully', { messageId: info.messageId });
+    return { messageId: info.messageId };
+  } catch (error) {
+    console.error('[email] Error sending cancellation email:', error);
+    return { error: String(error) };
+  }
+}
+
+/**
+ * Send support response email
+ */
+export async function sendSupportResponseEmail(params: {
+  to: string;
+  subject: string;
+  message: string;
+  customerName: string;
+  ticketId: string;
+}) {
+  const config = getEmailConfig();
+  const html = getSupportResponseTemplate({ config, ...params });
+
+  try {
+    if (hasSendGridEnv()) {
+      try {
+        await sgMail.send({
+          to: params.to,
+          from: config.fromEmail,
+          subject: `Re: ${params.subject} - Support Response`,
+          html,
+        });
+        console.log('[email] SendGrid - Support response sent', { to: params.to });
+        return { messageId: `sendgrid-${Date.now()}` };
+      } catch (error) {
+        console.error('[email] SendGrid failed, falling back to SMTP:', error);
+      }
+    }
+
+    const transport = await getTransport();
+    if (!transport) {
+      return { skipped: true };
+    }
+
+    const info = await transport.sendMail({
+      from: `${config.fromName} <${SMTP_FROM}>`,
+      to: params.to,
+      subject: `Re: ${params.subject} - Support Response`,
+      html,
+    });
+
+    console.log('[email] Support response sent successfully', { messageId: info.messageId });
+    return { messageId: info.messageId };
+  } catch (error) {
+    console.error('[email] Error sending support response:', error);
     return { error: String(error) };
   }
 }

@@ -613,6 +613,8 @@ export default function AdminPage() {
     const [error, setError] = useState<string | null>(null);
     const [result, setResult] = useState<any>(null);
     const [code, setCode] = useState<string | null>(null);
+    const [checkingIn, setCheckingIn] = useState(false);
+    const [checkInMessage, setCheckInMessage] = useState<string | null>(null);
 
     function isMobileDevice() {
       if (typeof navigator === "undefined") return false;
@@ -631,15 +633,26 @@ export default function AdminPage() {
       if (videoRef.current) videoRef.current.srcObject = null;
     }, []);
 
-    const fetchDetails = useCallback(async (foundCode: string) => {
+    const fetchDetails = useCallback(async (foundCode: string, performCheckIn = false) => {
       try {
         setError(null);
+        setCheckInMessage(null);
         setResult(null);
-        const res = await fetch(`/backend/bookings/${encodeURIComponent(foundCode)}`);
+        const url = `/backend/bookings/${encodeURIComponent(foundCode)}${performCheckIn ? '?checkIn=true' : ''}`;
+        const res = await fetch(url, { method: 'GET' });
         const isJson = res.headers.get("content-type")?.includes("application/json");
         const json = isJson ? await res.json() : null;
         if (!res.ok) throw new Error((json && (json as any).error) || "Lookup failed");
         if (!isJson) throw new Error("Unexpected response");
+        
+        if (performCheckIn && json.checkInResult) {
+          if (json.checkInResult.previouslyCheckedIn) {
+            setCheckInMessage(`⚠️ Already checked in on ${new Date(json.checkInResult.checkedInAt).toLocaleString()}`);
+          } else {
+            setCheckInMessage('✅ Checked in successfully!');
+          }
+        }
+        
         setResult(json);
       } catch (e: unknown) {
         const msg = e instanceof Error ? e.message : "Lookup failed";
@@ -764,16 +777,52 @@ export default function AdminPage() {
               <div className="text-sm text-emerald-700">{result.event?.date}{result.event?.time ? ` • ${result.event.time}` : ""}</div>
             </div>
             <div className="text-sm text-emerald-700/90">{result.event?.venue}</div>
-            <div className="pt-2 grid grid-cols-2 gap-2 text-sm">
+            
+            {result.booking?.checkedInAt && (
+              <div className="mt-2 p-2 rounded-lg bg-green-50 border border-green-200">
+                <div className="text-sm text-green-800">✓ Checked in: {new Date(result.booking.checkedInAt).toLocaleString()}</div>
+              </div>
+            )}
+            
+            <div className="pt-3 grid grid-cols-2 gap-2 text-sm">
               <div><span className="font-medium">Code:</span> {result.booking?.code}</div>
               <div><span className="font-medium">Name:</span> {result.booking?.userName || "—"}</div>
               <div><span className="font-medium">Email:</span> {result.booking?.userEmail}</div>
               <div><span className="font-medium">Tier:</span> {result.booking?.tier}</div>
               <div><span className="font-medium">Quantity:</span> {result.booking?.quantity}</div>
-              <div><span className="font-medium">Total:</span> ${result.booking?.total}</div>
+              <div><span className="font-medium">Total:</span> KES {result.booking?.total}</div>
             </div>
-            <div className="mt-3 text-sm">
-              <Link href={`/bookings/${encodeURIComponent(result.booking?.code ?? "")}`} className="text-emerald-700 underline">Open ticket page →</Link>
+            
+            {checkInMessage && (
+              <div className={`mt-3 p-2 rounded-lg ${checkInMessage.includes('Already') ? 'bg-yellow-50 border border-yellow-200' : 'bg-green-50 border border-green-200'}`}>
+                <div className={`text-sm ${checkInMessage.includes('Already') ? 'text-yellow-800' : 'text-green-800'}`}>{checkInMessage}</div>
+              </div>
+            )}
+            
+            <div className="mt-4 flex gap-2">
+              {!result.booking?.checkedInAt && (
+                <button
+                  onClick={async () => {
+                    setCheckingIn(true);
+                    try {
+                      await fetchDetails(code || '', true);
+                    } finally {
+                      setCheckingIn(false);
+                    }
+                  }}
+                  disabled={checkingIn}
+                  className={`px-4 py-2 rounded-lg text-white font-medium ${checkingIn ? 'bg-emerald-600/50 cursor-not-allowed' : 'bg-emerald-600 hover:bg-emerald-700'}`}
+                >
+                  {checkingIn ? 'Checking in…' : '✓ Check In'}
+                </button>
+              )}
+              <Link
+                href={`/bookings/${encodeURIComponent(result.booking?.code ?? "")}`}
+                target="_blank"
+                className="px-4 py-2 rounded-lg border border-emerald-600 text-emerald-600 hover:bg-emerald-50 text-sm font-medium"
+              >
+                View Ticket →
+              </Link>
             </div>
           </div>
         )}

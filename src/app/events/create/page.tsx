@@ -119,7 +119,7 @@ export default function CreateEventPage() {
     if (user?.userName && !organizer) {
       setOrganizer(user.userName);
     }
-  }, [user?.userName]);
+  }, [user?.userName, organizer]);
 
   // Derived values
   const mapSrc = venue ? `https://maps.google.com/maps?q=${encodeURIComponent(venue)}&output=embed` : "";

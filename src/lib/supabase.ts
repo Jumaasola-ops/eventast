@@ -82,6 +82,7 @@ export async function ensureBaseTables(): Promise<void> {
       CREATE TABLE IF NOT EXISTS bookings_index (
         code text PRIMARY KEY,
         created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NOT NULL DEFAULT now(),
         event_id text NOT NULL,
         user_email text NOT NULL,
         user_name text NULL,
@@ -91,11 +92,13 @@ export async function ensureBaseTables(): Promise<void> {
         total numeric NOT NULL,
         payment_method text NULL,
         payment_status text NULL,
-        payment_reference text NULL
+        payment_reference text NULL,
+        checked_in_at timestamptz NULL
       )
     `);
     await client.query('CREATE INDEX IF NOT EXISTS bookings_index_event_id_idx ON bookings_index (event_id)');
     await client.query('CREATE INDEX IF NOT EXISTS bookings_index_user_email_idx ON bookings_index (user_email)');
+    await client.query('CREATE INDEX IF NOT EXISTS bookings_index_checked_in_at_idx ON bookings_index (checked_in_at)');
 
     // Payment sessions (for external payment providers)
     await client.query(`
