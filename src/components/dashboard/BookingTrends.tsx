@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { LineChart, Line, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, BarChart, Bar } from 'recharts';
+import { LineChart, Line, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 import { TrendingUpRounded, CalendarTodayRounded, WarningRounded } from '@mui/icons-material';
 
 type TrendData = {
@@ -38,7 +38,7 @@ interface BookingTrendsProps {
   capacity?: number;
 }
 
-export default function BookingTrends({ eventId, capacity = 1000 }: BookingTrendsProps) {
+export default function BookingTrends({ eventId }: BookingTrendsProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<TrendData | null>(null);

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState } from 'react';
 import { BarChart, Bar, LineChart, Line, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 import { TrendingUpRounded, TrendingDownRounded, PeopleRounded, LocalFireDepartmentRounded } from '@mui/icons-material';
 
@@ -37,7 +37,6 @@ export default function Analytics({ eventId }: AnalyticsProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<AnalyticsData | null>(null);
-  const [selectedMetric, setSelectedMetric] = useState<'revenue' | 'tickets'>('revenue');
 
   useEffect(() => {
     if (!eventId) return;
