@@ -11,17 +11,6 @@
   
   "regions": ["iad1"],
   
-  "functions": {
-    "api/**/*.ts": {
-      "memory": 1024,
-      "maxDuration": 60
-    },
-    "backend/**/*.ts": {
-      "memory": 512,
-      "maxDuration": 30
-    }
-  },
-  
   "headers": [
     {
       "source": "/:path*",
