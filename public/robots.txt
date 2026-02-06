@@ -1,0 +1,36 @@
+User-agent: *
+Allow: /
+Allow: /book
+Allow: /events
+Allow: /about
+Allow: /dashboard
+Allow: /auth
+
+Disallow: /admin
+Disallow: /api
+Disallow: /backend
+Disallow: /_next
+Disallow: /private
+
+# Crawl delay to reduce server load
+Crawl-delay: 1
+
+# Specific rules for Google
+User-agent: Googlebot
+Allow: /
+Crawl-delay: 0.5
+
+# Specific rules for Bing
+User-agent: Bingbot
+Allow: /
+Crawl-delay: 1
+
+# Block bad bots
+User-agent: MJ12bot
+User-agent: AhrefsBot
+User-agent: SemrushBot
+User-agent: DotBot
+Disallow: /
+
+# Sitemap location
+Sitemap: https://eventast.co.ke/sitemap.xml
