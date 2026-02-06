@@ -214,8 +214,10 @@ export default function EventDetailPage() {
                 <h3 className="font-semibold text-gray-900">Attendee Information</h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Full Name</label>
+                    <label htmlFor="attendee-name" className="block text-sm font-medium text-gray-700 mb-1">Full Name</label>
                     <input
+                      id="attendee-name"
+                      name="full-name"
                       value={name}
                       onChange={(e) => setName(e.target.value)}
                       placeholder="John Doe"
@@ -223,8 +225,10 @@ export default function EventDetailPage() {
                     />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Email Address</label>
+                    <label htmlFor="attendee-email" className="block text-sm font-medium text-gray-700 mb-1">Email Address</label>
                     <input
+                      id="attendee-email"
+                      name="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       type="email"
@@ -240,8 +244,10 @@ export default function EventDetailPage() {
                 <h3 className="font-semibold text-gray-900">Select Tickets</h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Ticket Tier</label>
+                    <label htmlFor="ticket-tier" className="block text-sm font-medium text-gray-700 mb-1">Ticket Tier</label>
                     <select
+                      id="ticket-tier"
+                      name="ticket-tier"
                       value={tier}
                       onChange={(e) => setTier(e.target.value)}
                       className="w-full px-4 py-2.5 rounded-lg border border-gray-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
@@ -254,7 +260,7 @@ export default function EventDetailPage() {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Quantity</label>
+                    <label htmlFor="ticket-quantity" className="block text-sm font-medium text-gray-700 mb-1">Quantity</label>
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
@@ -264,6 +270,8 @@ export default function EventDetailPage() {
                         −
                       </button>
                       <input
+                        id="ticket-quantity"
+                        name="quantity"
                         type="number"
                         min={1}
                         value={quantity}

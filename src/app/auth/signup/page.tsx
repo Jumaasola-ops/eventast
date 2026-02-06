@@ -271,8 +271,9 @@ export default function SignUpPage() {
             <form onSubmit={handleSignUp} className="space-y-5">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-semibold text-gray-700 mb-2">First Name *</label>
+                  <label htmlFor="signup-firstName" className="block text-sm font-semibold text-gray-700 mb-2">First Name *</label>
                   <input
+                    id="signup-firstName"
                     type="text"
                     name="firstName"
                     value={signupData.firstName}
@@ -283,8 +284,9 @@ export default function SignUpPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-semibold text-gray-700 mb-2">Last Name *</label>
+                  <label htmlFor="signup-lastName" className="block text-sm font-semibold text-gray-700 mb-2">Last Name *</label>
                   <input
+                    id="signup-lastName"
                     type="text"
                     name="lastName"
                     value={signupData.lastName}
@@ -297,8 +299,9 @@ export default function SignUpPage() {
               </div>
 
               <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-2">Email Address *</label>
+                <label htmlFor="signup-email" className="block text-sm font-semibold text-gray-700 mb-2">Email Address *</label>
                 <input
+                  id="signup-email"
                   type="email"
                   name="email"
                   value={signupData.email}
@@ -310,8 +313,9 @@ export default function SignUpPage() {
               </div>
 
               <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-2">Organization / Company Name *</label>
+                <label htmlFor="signup-company" className="block text-sm font-semibold text-gray-700 mb-2">Organization / Company Name *</label>
                 <input
+                  id="signup-company"
                   type="text"
                   name="company"
                   value={signupData.company}
@@ -323,8 +327,9 @@ export default function SignUpPage() {
               </div>
 
               <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-2">Phone Number <span className="text-gray-400 font-normal">(optional)</span></label>
+                <label htmlFor="signup-phone" className="block text-sm font-semibold text-gray-700 mb-2">Phone Number <span className="text-gray-400 font-normal">(optional)</span></label>
                 <input
+                  id="signup-phone"
                   type="tel"
                   name="phone"
                   value={signupData.phone}
@@ -335,8 +340,9 @@ export default function SignUpPage() {
               </div>
 
               <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-2">Password *</label>
+                <label htmlFor="signup-password" className="block text-sm font-semibold text-gray-700 mb-2">Password *</label>
                 <input
+                  id="signup-password"
                   type="password"
                   name="password"
                   value={signupData.password}
@@ -371,8 +377,9 @@ export default function SignUpPage() {
               </div>
 
               <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-2">Confirm Password *</label>
+                <label htmlFor="signup-confirmPassword" className="block text-sm font-semibold text-gray-700 mb-2">Confirm Password *</label>
                 <input
+                  id="signup-confirmPassword"
                   type="password"
                   name="confirmPassword"
                   value={signupData.confirmPassword}
@@ -385,6 +392,7 @@ export default function SignUpPage() {
 
               <div className="flex items-start gap-3">
                 <input
+                  id="signup-agreeTerms"
                   type="checkbox"
                   name="agreeTerms"
                   checked={signupData.agreeTerms}
@@ -392,7 +400,7 @@ export default function SignUpPage() {
                   className="mt-1 w-5 h-5 accent-emerald-600 rounded cursor-pointer"
                   required
                 />
-                <label className="text-sm text-gray-600">
+                <label htmlFor="signup-agreeTerms" className="text-sm text-gray-600">
                   I agree to the{' '}
                   <Link href="#" className="text-emerald-600 hover:underline font-semibold">
                     Terms of Service
