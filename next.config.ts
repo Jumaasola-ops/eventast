@@ -33,19 +33,6 @@ const nextConfig: NextConfig = {
       {
         source: "/:path*",
         headers: [
-          // Security headers
-          {
-            key: "Cross-Origin-Opener-Policy",
-            value: "same-origin-allow-popups",
-          },
-          {
-            key: "Cross-Origin-Embedder-Policy",
-            value: "credentialless",
-          },
-          {
-            key: "Cross-Origin-Resource-Policy",
-            value: "cross-origin",
-          },
           // SEO and Performance headers
           {
             key: "X-Content-Type-Options",
