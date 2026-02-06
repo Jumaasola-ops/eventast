@@ -2,8 +2,27 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { GoogleOAuthProvider, GoogleLogin } from '@react-oauth/google';
 
-export default function SignInPage() {
+// Decode JWT token (Google credential)
+function decodeJWT(token: string) {
+  try {
+    const base64Url = token.split('.')[1];
+    const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+    const jsonPayload = decodeURIComponent(
+      atob(base64)
+        .split('')
+        .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+        .join('')
+    );
+    return JSON.parse(jsonPayload);
+  } catch (error) {
+    console.error('Failed to decode JWT:', error);
+    return null;
+  }
+}
+
+function SignInContent() {
   const router = useRouter();
   const [signinData, setSigninData] = useState({
     email: '',
@@ -82,6 +101,16 @@ export default function SignInPage() {
 
       if (!response.ok) {
         const errorData = await response.json();
+        
+        // Check if user profile not found (user hasn't signed up)
+        if (response.status === 404 && errorData.error === 'User profile not found') {
+          setError('Account not found. Please sign up first.');
+          setTimeout(() => {
+            router.push('/auth/signup');
+          }, 2000);
+          return;
+        }
+        
         throw new Error(errorData.error || 'Sign in failed');
       }
 
@@ -99,35 +128,93 @@ export default function SignInPage() {
     }
   }
 
-  async function handleGoogleAuth() {
+  async function handleGoogleSignIn(credentialResponse: any) {
     setGoogleLoading(true);
     setError('');
     
     try {
+      if (!credentialResponse.credential) {
+        throw new Error('No credential received from Google');
+      }
+
+      const decoded = decodeJWT(credentialResponse.credential);
+      if (!decoded) {
+        throw new Error('Failed to decode Google credential');
+      }
+
+      // Verify credential with Google's tokeninfo endpoint
+      const tokenVerifyResponse = await fetch(
+        `https://www.googleapis.com/oauth2/v1/tokeninfo?id_token=${credentialResponse.credential}`
+      );
+
+      if (!tokenVerifyResponse.ok) {
+        throw new Error('Failed to verify Google token');
+      }
+
+      // Exchange Google credential for Firebase ID token
+      const firebaseTokenResponse = await fetch('/api/auth/google/token', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          googleCredential: credentialResponse.credential,
+        }),
+      });
+
+      if (!firebaseTokenResponse.ok) {
+        const errorData = await firebaseTokenResponse.json();
+        throw new Error(errorData.error || 'Failed to get Firebase token');
+      }
+
+      const { idToken } = await firebaseTokenResponse.json();
+
+      // Now authenticate with backend using Firebase ID token
       const response = await fetch('/api/auth/signin', {
         method: 'POST',
         credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
+          'Authorization': `Bearer ${idToken}`,
         },
         body: JSON.stringify({
-          email: 'organizer@gmail.com',
-          password: 'google-oauth-token',
+          email: decoded.email || '',
+          googleSignIn: true,
         }),
       });
 
       if (!response.ok) {
-        throw new Error('Google authentication failed');
+        const errorData = await response.json();
+        if (response.status === 404) {
+          setError('Account not found. Please sign up first.');
+          setTimeout(() => {
+            router.push('/auth/signup');
+          }, 2000);
+          return;
+        }
+        throw new Error(errorData.error || 'Google sign-in failed');
       }
 
-      setSuccess('Successfully authenticated with Google!');
+      await response.json();
+      setSuccess('Successfully signed in with Google!');
       setTimeout(() => {
         router.push('/dashboard');
       }, 1500);
     } catch (error) {
-      setError(error instanceof Error ? error.message : 'Google authentication failed. Please try again.');
+      setError(error instanceof Error ? error.message : 'Google sign-in failed. Please try again.');
+      if (process.env.NODE_ENV === 'development') {
+        console.error('Google sign-in error:', error);
+      }
     } finally {
       setGoogleLoading(false);
+    }
+  }
+
+  function handleGoogleError() {
+    setGoogleLoading(false);
+    setError('Google sign-in failed. Make sure your origin is configured in Google Cloud Console.');
+    if (process.env.NODE_ENV === 'development') {
+      console.error('Google authentication error');
     }
   }
 
@@ -167,20 +254,14 @@ export default function SignInPage() {
           )}
 
           <div className="p-8">
-            <button
-              type="button"
-              onClick={handleGoogleAuth}
-              disabled={googleLoading || loading}
-              className="w-full flex items-center justify-center gap-3 px-4 py-3 border-2 border-gray-200 rounded-xl font-semibold text-gray-700 hover:bg-gray-50 transition-colors disabled:opacity-60 disabled:cursor-not-allowed mb-6"
-            >
-              <svg className="w-5 h-5" viewBox="0 0 24 24">
-                <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
-                <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
-                <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
-                <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
-              </svg>
-              {googleLoading ? 'Signing in...' : 'Continue with Google'}
-            </button>
+            {/* Google Sign In Button */}
+            <div className="mb-6 flex justify-center">
+              <GoogleLogin
+                onSuccess={handleGoogleSignIn}
+                onError={handleGoogleError}
+                text="signin_with"
+              />
+            </div>
 
             <div className="flex items-center gap-4 mb-6">
               <div className="flex-1 h-px bg-gray-200"></div>
@@ -259,5 +340,26 @@ export default function SignInPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function Page() {
+  const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
+
+  if (!googleClientId) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-emerald-50 via-white to-green-50 flex items-center justify-center p-6">
+        <div className="text-center">
+          <p className="text-red-600 font-semibold">Google Client ID not configured</p>
+          <p className="text-gray-600 mt-2">Please set NEXT_PUBLIC_GOOGLE_CLIENT_ID in your environment variables</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <GoogleOAuthProvider clientId={googleClientId}>
+      <SignInContent />
+    </GoogleOAuthProvider>
   );
 }
