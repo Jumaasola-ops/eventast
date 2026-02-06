@@ -9,8 +9,6 @@
     "NODE_ENV": "production"
   },
   
-  "envPrefix": "NEXT_PUBLIC_,NEXTAUTH_,DATABASE_",
-  
   "regions": ["iad1"],
   
   "functions": {
