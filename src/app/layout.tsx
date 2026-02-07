@@ -142,11 +142,11 @@ export default function RootLayout({
           dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteSchema) }}
         />
         
-        {/* Additional SEO Meta Tags */}
-        <meta name="theme-color" content="#000000" />
-        <meta name="apple-mobile-web-app-capable" content="yes" />
-        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-        <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
+{/* Additional SEO Meta Tags */}
+<meta name="theme-color" content="#000000" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta httpEquiv="X-UA-Compatible" content="IE=edge" />
         
         {/* Performance & Loading hints */}
         <link rel="preconnect" href="https://fonts.googleapis.com" />
