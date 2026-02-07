@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getEvent as getMemoryEvent } from '@/lib/db';
+import { getEventByIdOrSlug } from '@/lib/db';
 import { supabase, supabaseAdmin, ensureBaseTables } from '@/lib/supabase';
 
 export async function GET(
@@ -17,11 +17,11 @@ export async function GET(
     if (client) {
       try {
         await ensureBaseTables();
-        const { data, error } = await client
-          .from('events')
-          .select('*')
-          .eq('id', id)
-          .single();
+        // Determine whether `id` is a UUID; if not, treat it as a slug
+        const isUuid = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$/.test(id);
+        const query = client.from('events').select('*').limit(1);
+        const q = isUuid ? query.eq('id', id) : query.eq('slug', id);
+        const { data, error } = await q.single();
 
         if (!error && data) {
           // Sanitize tickets field
@@ -40,8 +40,8 @@ export async function GET(
       }
     }
 
-    // Try in-memory store
-    const memEvent = getMemoryEvent(id);
+    // Try in-memory store (match by id or slug)
+    const memEvent = getEventByIdOrSlug(id);
     if (memEvent) {
       return NextResponse.json({ event: memEvent });
     }

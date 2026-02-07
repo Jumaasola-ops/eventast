@@ -14,6 +14,7 @@ type Event = {
   banner_url?: string;
   description?: string;
   tickets?: { name: string; price: number }[];
+  slug?: string;
 };
 
 export default function BookPage() {
@@ -148,7 +149,7 @@ export default function BookPage() {
                 <div
                   key={event.id}
                   className="group rounded-xl overflow-hidden border border-emerald-900/10 bg-white shadow-sm hover:shadow-lg transition-all duration-300 cursor-pointer"
-                  onClick={() => router.push(`/events/${event.id}`)}
+                  onClick={() => router.push(`/events/${event.slug ?? event.id}`)}
                 >
                   {/* Banner */}
                   {event.banner_url && (
@@ -193,7 +194,7 @@ export default function BookPage() {
                         className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-sm font-medium hover:opacity-95"
                         onClick={(e) => {
                           e.stopPropagation();
-                          router.push(`/events/${event.id}`);
+                          router.push(`/events/${event.slug ?? event.id}`);
                         }}
                       >
                         Book

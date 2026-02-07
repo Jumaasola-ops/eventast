@@ -105,8 +105,16 @@ export async function POST(req: NextRequest) {
         console.error('[POST /api/events] Error ensuring base tables:', e);
       }
       const client = supabaseAdmin ?? supabase!;
+      // generate slug from title
+      const slug = String(title || '')
+        .toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/(^-|-$)+/g, '');
+
       const eventPayload = {
         title,
+        slug: slug || null,
         date,
         time: time ?? null,
         venue,
@@ -128,6 +136,7 @@ export async function POST(req: NextRequest) {
         // Fallback to in-memory if Supabase fails
         const mem = createMemoryEvent({
           title,
+          slug: slug || undefined,
           date,
           time,
           venue,
@@ -157,8 +166,15 @@ export async function POST(req: NextRequest) {
     }
 
     // Fallback: in-memory store if Supabase not configured
+    const memSlug = String(title || '')
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/(^-|-$)+/g, '');
+
     const mem = createMemoryEvent({
       title,
+      slug: memSlug || undefined,
       date,
       time,
       venue,

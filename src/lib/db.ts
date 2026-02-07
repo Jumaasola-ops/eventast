@@ -16,6 +16,7 @@ export type Event = {
   contact?: string;
   capacity?: number;
   tickets: TicketTier[]; // at least one tier
+  slug: string;
   createdAt: string;
   updatedAt: string;
 };
@@ -33,7 +34,7 @@ export type Booking = {
   createdAt: string;
 };
 
-export type EventInput = Omit<Event, "id" | "createdAt" | "updatedAt">;
+export type EventInput = Omit<Event, "id" | "createdAt" | "updatedAt" | "slug"> & { slug?: string };
 export type EventPatch = Partial<Omit<Event, "id" | "createdAt" | "updatedAt">>;
 
 function uid(prefix = "id") {
@@ -59,13 +60,37 @@ export function getEvent(id: string) {
   return store.events.find((e) => e.id === id) || null;
 }
 
+export function getEventByIdOrSlug(idOrSlug: string) {
+  return (
+    store.events.find((e) => e.id === idOrSlug) || store.events.find((e) => e.slug === idOrSlug) || null
+  );
+}
+
 export function createEvent(input: EventInput) {
   const now = new Date().toISOString();
+  // simple slug generator from title
+  function slugify(s: string) {
+    return s
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/(^-|-$)+/g, '');
+  }
+
+  const baseSlug = slugify(input.title);
+  let slug = baseSlug || uid('s');
+  // Ensure uniqueness within in-memory store
+  let counter = 1;
+  while (store.events.find((ev) => ev.slug === slug)) {
+    slug = `${baseSlug}-${counter++}`;
+  }
+
   const e: Event = {
     id: uid("evt"),
     createdAt: now,
     updatedAt: now,
     ...input,
+    slug,
   };
   store.events.push(e);
   return e;

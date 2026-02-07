@@ -12,6 +12,7 @@ type ApiEvent = {
   category?: string | null;
   banner_url?: string | null; // supabase
   bannerUrl?: string; // memory
+  slug?: string;
 };
 
 function formatDate(d?: string, t?: string | null) {
@@ -100,7 +101,7 @@ export default function UpcomingCarousel() {
                         <p className="text-sm text-emerald-700/90">{ev.venue}</p>
                         <div className="mt-3 sm:mt-4 flex justify-end">
                           <Link 
-                            href={ev.id ? `/events/${ev.id}` : "/book"} 
+                            href={ev.slug ? `/events/${ev.slug}` : (ev.id ? `/events/${ev.id}` : "/book")} 
                             className="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition-colors duration-200"
                           >
                             Book
