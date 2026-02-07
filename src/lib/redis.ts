@@ -1,81 +1,86 @@
 /**
  * Redis client configuration with fallback to in-memory cache
- * Supports distributed caching across multiple instances
+ * Uses Redis Labs client for better performance
  */
 
-import Redis from 'ioredis';
+import { createClient, RedisClientType } from 'redis';
 
-// Redis configuration
-const REDIS_URL = process.env.REDIS_URL || 'redis://localhost:6379';
-const REDIS_PASSWORD = process.env.REDIS_PASSWORD;
-const REDIS_HOST = process.env.REDIS_HOST || 'localhost';
-const REDIS_PORT = parseInt(process.env.REDIS_PORT || '6379');
+// In-memory cache fallback for when Redis is unavailable
+const inMemoryCache = new Map<string, { value: any; expiresAt: number }>();
 
-let redisClient: Redis | null = null;
+// Redis configuration from environment
+const REDIS_HOST = process.env.REDIS_HOST || 'redis-16392.c212.ap-south-1-1.ec2.cloud.redislabs.com';
+const REDIS_PORT = parseInt(process.env.REDIS_PORT || '16392');
+const REDIS_USERNAME = process.env.REDIS_USERNAME || 'default';
+const REDIS_PASSWORD = process.env.REDIS_PASSWORD || '';
+
+let redisClient: RedisClientType | null = null;
 let isConnected = false;
+let isInitializing = false;
 
 /**
  * Initialize Redis client with automatic fallback
  */
-export function initializeRedis(): Redis | null {
-  // If Redis URL is explicitly disabled, use in-memory cache
-  if (REDIS_URL === 'disabled' || REDIS_URL === 'none') {
-    console.log('[Redis] Cache disabled (in-memory only)');
-    return null;
+export async function initializeRedis(): Promise<RedisClientType | null> {
+  // Prevent race condition on multiple imports
+  if (isInitializing) {
+    return redisClient;
+  }
+  if (redisClient !== null) {
+    return redisClient;
   }
 
+  isInitializing = true;
+
   try {
-    if (REDIS_URL.startsWith('redis://') || REDIS_URL.startsWith('rediss://')) {
-      // Use connection string
-      redisClient = new Redis(REDIS_URL, {
-        retryStrategy: (times) => Math.min(times * 50, 2000),
-        maxRetriesPerRequest: 3,
-        enableReadyCheck: false,
-        enableOfflineQueue: false,
-      });
-    } else {
-      // Use host/port configuration
-      redisClient = new Redis({
+    redisClient = createClient({
+      username: REDIS_USERNAME,
+      password: REDIS_PASSWORD,
+      socket: {
         host: REDIS_HOST,
         port: REDIS_PORT,
-        password: REDIS_PASSWORD,
-        retryStrategy: (times) => Math.min(times * 50, 2000),
-        maxRetriesPerRequest: 3,
-        enableReadyCheck: false,
-        enableOfflineQueue: false,
-      });
-    }
+        connectTimeout: 10000,
+      },
+    });
+
+    redisClient.on('error', (err) => {
+      console.warn('[Redis] Connection error:', err.message);
+      isConnected = false;
+    });
 
     redisClient.on('connect', () => {
       isConnected = true;
       console.log('[Redis] Connected successfully');
     });
 
-    redisClient.on('error', (err) => {
-      console.warn('[Redis] Connection error:', err.message);
-      console.warn('[Redis] Falling back to in-memory cache');
-      isConnected = false;
+    redisClient.on('ready', () => {
+      isConnected = true;
+      console.log('[Redis] Client ready');
     });
 
-    redisClient.on('close', () => {
+    redisClient.on('end', () => {
       isConnected = false;
-      console.log('[Redis] Connection closed');
+      console.log('[Redis] Connection ended');
     });
 
+    await redisClient.connect();
+    isInitializing = false;
     return redisClient;
   } catch (error) {
     console.warn('[Redis] Initialization error:', error);
     console.warn('[Redis] Using in-memory cache fallback');
+    redisClient = null;
+    isInitializing = false;
     return null;
   }
 }
 
 /**
- * Get Redis client instance
+ * Get Redis client instance (lazy initialization)
  */
-export function getRedisClient(): Redis | null {
-  if (!redisClient) {
-    redisClient = initializeRedis();
+export async function getRedisClient(): Promise<RedisClientType | null> {
+  if (!redisClient && !isInitializing) {
+    await initializeRedis();
   }
   return redisClient;
 }
@@ -95,15 +100,18 @@ export async function redisSet(
   value: any,
   ttlSeconds: number = 300
 ): Promise<boolean> {
-  const client = getRedisClient();
+  const client = await getRedisClient();
 
   if (!client || !isConnected) {
+    // Use in-memory cache fallback
+    const expiresAt = Date.now() + ttlSeconds * 1000;
+    inMemoryCache.set(key, { value, expiresAt });
     return false;
   }
 
   try {
     const serialized = JSON.stringify(value);
-    await client.setex(key, ttlSeconds, serialized);
+    await client.setEx(key, ttlSeconds, serialized);
     return true;
   } catch (error) {
     console.error('[Redis] Set error:', error);
@@ -115,9 +123,18 @@ export async function redisSet(
  * Get value from Redis
  */
 export async function redisGet<T>(key: string): Promise<T | null> {
-  const client = getRedisClient();
+  const client = await getRedisClient();
 
   if (!client || !isConnected) {
+    // Check in-memory cache fallback
+    const cached = inMemoryCache.get(key);
+    if (cached) {
+      if (cached.expiresAt > Date.now()) {
+        return cached.value as T;
+      } else {
+        inMemoryCache.delete(key);
+      }
+    }
     return null;
   }
 
@@ -141,9 +158,14 @@ export async function redisGet<T>(key: string): Promise<T | null> {
  * Delete key from Redis
  */
 export async function redisDel(key: string): Promise<boolean> {
-  const client = getRedisClient();
+  const client = await getRedisClient();
 
   if (!client || !isConnected) {
+    // Clear from in-memory cache
+    if (inMemoryCache.has(key)) {
+      inMemoryCache.delete(key);
+      return true;
+    }
     return false;
   }
 
@@ -160,17 +182,27 @@ export async function redisDel(key: string): Promise<boolean> {
  * Delete keys matching pattern
  */
 export async function redisDelPattern(pattern: string): Promise<number> {
-  const client = getRedisClient();
+  const client = await getRedisClient();
 
   if (!client || !isConnected) {
-    return 0;
+    // Clear matching keys from in-memory cache
+    let deleted = 0;
+    for (const key of inMemoryCache.keys()) {
+      if (new RegExp(pattern).test(key)) {
+        inMemoryCache.delete(key);
+        deleted++;
+      }
+    }
+    return deleted;
   }
 
   try {
     const keys = await client.keys(pattern);
     if (keys.length === 0) return 0;
 
-    await client.del(...keys);
+    if (keys.length > 0) {
+      await client.del(keys);
+    }
     return keys.length;
   } catch (error) {
     console.error('[Redis] Delete pattern error:', error);
@@ -182,14 +214,14 @@ export async function redisDelPattern(pattern: string): Promise<number> {
  * Flush all keys from current Redis database
  */
 export async function redisFlush(): Promise<boolean> {
-  const client = getRedisClient();
+  const client = await getRedisClient();
 
   if (!client || !isConnected) {
     return false;
   }
 
   try {
-    await client.flushdb();
+    await client.flushDb();
     return true;
   } catch (error) {
     console.error('[Redis] Flush error:', error);
@@ -201,7 +233,7 @@ export async function redisFlush(): Promise<boolean> {
  * Increment counter in Redis
  */
 export async function redisIncr(key: string): Promise<number> {
-  const client = getRedisClient();
+  const client = await getRedisClient();
 
   if (!client || !isConnected) {
     return 0;
@@ -219,7 +251,7 @@ export async function redisIncr(key: string): Promise<number> {
  * Set expiration on key
  */
 export async function redisExpire(key: string, ttlSeconds: number): Promise<boolean> {
-  const client = getRedisClient();
+  const client = await getRedisClient();
 
   if (!client || !isConnected) {
     return false;
@@ -227,7 +259,7 @@ export async function redisExpire(key: string, ttlSeconds: number): Promise<bool
 
   try {
     const result = await client.expire(key, ttlSeconds);
-    return result === 1;
+    return result === true;
   } catch (error) {
     console.error('[Redis] Expire error:', error);
     return false;
@@ -238,7 +270,7 @@ export async function redisExpire(key: string, ttlSeconds: number): Promise<bool
  * Get time to live for key
  */
 export async function redisTTL(key: string): Promise<number> {
-  const client = getRedisClient();
+  const client = await getRedisClient();
 
   if (!client || !isConnected) {
     return -1;
@@ -257,11 +289,24 @@ export async function redisTTL(key: string): Promise<number> {
  */
 export async function closeRedis(): Promise<void> {
   if (redisClient) {
-    await redisClient.quit();
+    await redisClient.disconnect();
     redisClient = null;
     isConnected = false;
+    isInitializing = false;
   }
 }
 
-// Initialize on import
-initializeRedis();
+// Initialize only in production runtime, not during build
+if (typeof window === 'undefined' && process.env.NODE_ENV !== 'production') {
+  // Local dev - initialize on import
+  (async () => {
+    await initializeRedis();
+  })();
+}
+
+// For production, initialize on first use via lazy loading
+export async function ensureRedisConnected(): Promise<void> {
+  if (!redisClient && !isInitializing) {
+    await initializeRedis();
+  }
+}

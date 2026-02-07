@@ -1,11 +1,11 @@
-import Redis from 'ioredis';
+import { RedisClientType } from 'redis';
 
 // Type definitions for Redis module
 export interface RedisConfig {
-  url?: string;
   host: string;
   port: number;
-  password?: string;
+  username: string;
+  password: string;
 }
 
 export interface CacheEntry<T> {
@@ -18,7 +18,7 @@ export interface CacheEntry<T> {
 declare global {
   namespace NodeJS {
     interface Global {
-      redis?: Redis;
+      redis?: RedisClientType;
     }
   }
 }
