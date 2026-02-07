@@ -38,12 +38,28 @@ export default function Footer() {
 
           <div>
             <h4 className="text-lg font-semibold mb-3">Contact &amp; Legal</h4>
-            <ul className="space-y-2 text-sm text-emerald-100">
-              <li className="pt-1 text-emerald-100/90 flex items-center gap-2"><MapPin size={16} /> Address: Nairobi, Kenya</li>
-              <li className="flex items-center gap-2"><Phone size={16} /> <a href="tel:+254740532260" className="hover:underline transition-colors duration-200">+254 740 532260</a></li>
-              <li className="flex items-center gap-2"><Mail size={16} /> <a href="mailto:asolasmarttech@hotmail.com" className="hover:underline transition-colors duration-200">info@eventast.co.ke</a></li>
-              <li className="pt-1"><Link href="/terms" className="hover:underline transition-colors duration-200">Terms of Service</Link></li>
-              <li><Link href="/privacy" className="hover:underline transition-colors duration-200">Privacy Policy</Link></li>
+            <ul className="space-y-3 text-sm text-emerald-100">
+              <li className="pt-1 text-emerald-100/90 flex items-start gap-3">
+                <MapPin size={16} className="mt-1" />
+                <span className="leading-tight">Address: Nairobi, Kenya</span>
+              </li>
+
+              <li className="flex items-start gap-3">
+                <Phone size={16} className="mt-1" />
+                <a href="tel:+254740532260" className="hover:underline transition-colors duration-200">+254 740 532 260</a>
+              </li>
+
+              <li className="flex items-start gap-3">
+                <Mail size={16} className="mt-1" />
+                <a href="mailto:info@eventast.co.ke" className="hover:underline transition-colors duration-200 break-words">info@eventast.co.ke</a>
+              </li>
+
+              <li className="pt-1">
+                <Link href="/terms" className="hover:underline transition-colors duration-200">Terms of Service</Link>
+              </li>
+              <li>
+                <Link href="/privacy" className="hover:underline transition-colors duration-200">Privacy Policy</Link>
+              </li>
             </ul>
           </div>
         </div>
