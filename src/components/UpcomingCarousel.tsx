@@ -81,34 +81,40 @@ export default function UpcomingCarousel() {
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6 lg:gap-8">
                 {events.slice(0, 6).map((ev, idx) => {
                   const banner = ev.banner_url || ev.bannerUrl || "";
+                  const eventHref = ev.slug ? `/events/${ev.slug}` : (ev.id ? `/events/${ev.id}` : "/book");
                   return (
-                    <article key={String(ev.id ?? idx)} className="rounded-2xl overflow-hidden border border-emerald-900/10 bg-white shadow-sm hover:shadow-md transition-shadow duration-200">
-                      <div className="relative h-32 sm:h-40 bg-emerald-100">
-                        {banner ? (
-                          <Image src={banner} alt={ev.title || "Event"} fill className="object-cover" unoptimized />
-                        ) : (
-                          <div className="h-full w-full flex items-center justify-center text-emerald-700/60 text-sm">No banner</div>
-                        )}
-                        {ev.category && (
-                          <span className="absolute left-2 sm:left-3 top-2 sm:top-3 inline-flex items-center px-2 sm:px-2.5 py-1 rounded-full text-xs font-medium bg-white/90 text-emerald-700 border border-emerald-200">
-                            {ev.category}
-                          </span>
-                        )}
-                      </div>
-                      <div className="p-3 sm:p-4">
-                        <h3 className="font-semibold text-base sm:text-lg leading-snug line-clamp-2">{ev.title}</h3>
-                        <p className="mt-1 text-sm text-emerald-700">{formatDate(ev.date, ev.time)}</p>
-                        <p className="text-sm text-emerald-700/90">{ev.venue}</p>
-                        <div className="mt-3 sm:mt-4 flex justify-end">
-                          <Link 
-                            href={ev.slug ? `/events/${ev.slug}` : (ev.id ? `/events/${ev.id}` : "/book")} 
-                            className="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition-colors duration-200"
-                          >
-                            Book
-                          </Link>
+                    <Link 
+                      key={String(ev.id ?? idx)} 
+                      href={eventHref}
+                      className="group rounded-2xl overflow-hidden border border-emerald-900/10 bg-white shadow-sm hover:shadow-md transition-shadow duration-200"
+                    >
+                      <article>
+                        <div className="relative h-32 sm:h-40 bg-emerald-100">
+                          {banner ? (
+                            <Image src={banner} alt={ev.title || "Event"} fill className="object-cover group-hover:scale-105 transition-transform duration-200" unoptimized />
+                          ) : (
+                            <div className="h-full w-full flex items-center justify-center text-emerald-700/60 text-sm">No banner</div>
+                          )}
+                          {ev.category && (
+                            <span className="absolute left-2 sm:left-3 top-2 sm:top-3 inline-flex items-center px-2 sm:px-2.5 py-1 rounded-full text-xs font-medium bg-white/90 text-emerald-700 border border-emerald-200">
+                              {ev.category}
+                            </span>
+                          )}
                         </div>
-                      </div>
-                    </article>
+                        <div className="p-3 sm:p-4">
+                          <h3 className="font-semibold text-base sm:text-lg leading-snug line-clamp-2 group-hover:text-emerald-700 transition-colors">{ev.title}</h3>
+                          <p className="mt-1 text-sm text-emerald-700">{formatDate(ev.date, ev.time)}</p>
+                          <p className="text-sm text-emerald-700/90">{ev.venue}</p>
+                          <div className="mt-3 sm:mt-4 flex justify-end">
+                            <span 
+                              className="px-3 py-2 rounded-lg bg-emerald-600 group-hover:bg-emerald-700 text-white text-sm font-semibold transition-colors duration-200"
+                            >
+                              Book
+                            </span>
+                          </div>
+                        </div>
+                      </article>
+                    </Link>
                   );
                 })}
               </div>
