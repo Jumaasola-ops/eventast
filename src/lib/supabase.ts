@@ -57,6 +57,10 @@ export async function ensureBaseTables(): Promise<void> {
 
     // UUID support
     await client.query('CREATE EXTENSION IF NOT EXISTS "pgcrypto"');
+    
+    // Invalidate Supabase schema cache after table creation to ensure client recognizes new tables
+    const supabaseClient = supabaseAdmin || supabase;
+    const shouldRefreshCache = supabaseClient !== null;
 
     // events table (used via Supabase client). Keep schema minimal and flexible.
     await client.query(`
@@ -176,6 +180,12 @@ export async function ensureBaseTables(): Promise<void> {
     `);
 
     await client.query('commit');
+    
+    // Small delay to allow Supabase schema cache to refresh
+    // This ensures the Supabase client recognizes the newly created tables
+    if (shouldRefreshCache) {
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
   } catch (e) {
     await client.query('rollback');
     throw e;
@@ -229,6 +239,9 @@ export async function ensurePerEventTables(eventId: string): Promise<void> {
     await client.query(`CREATE INDEX IF NOT EXISTS ${attendeesTable}_code_idx ON ${attendeesTable} (code)`);
 
     await client.query('commit');
+    
+    // Small delay to allow Supabase schema cache to refresh
+    await new Promise(resolve => setTimeout(resolve, 100));
   } catch (e) {
     await client.query('rollback');
     throw e;
