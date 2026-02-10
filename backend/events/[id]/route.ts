@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getEvent as getMemoryEvent } from '@/lib/db';
-import { supabase, ensureBaseTables } from '@/lib/supabase';
+import { ensureBaseTables, getPg } from '@/lib/supabase';
 
 export async function GET(
   req: NextRequest,
@@ -12,30 +12,33 @@ export async function GET(
       return NextResponse.json({ error: 'Missing event ID' }, { status: 400 });
     }
 
-    // Try Supabase first
-    if (supabase) {
+    // Try Postgres first
+    const pg = getPg();
+    if (pg) {
       try {
         await ensureBaseTables();
-        const { data, error } = await supabase
-          .from('events')
-          .select('*')
-          .eq('id', id)
-          .single();
+        const client = await pg.connect();
+        try {
+          const result = await client.query('SELECT * FROM events WHERE id = $1', [id]);
+          
+          if (result.rows.length > 0) {
+            const data = result.rows[0];
+            // Sanitize tickets field to ensure valid JSON
+            const event = {
+              ...data,
+              tickets: Array.isArray(data.tickets) ? data.tickets : (typeof data.tickets === 'string' ? JSON.parse(data.tickets) : [])
+            };
+            return NextResponse.json({ event });
+          }
 
-        if (!error && data) {
-          // Sanitize tickets field to ensure valid JSON
-          const event = {
-            ...data,
-            tickets: Array.isArray(data.tickets) ? data.tickets : (typeof data.tickets === 'string' ? JSON.parse(data.tickets) : [])
-          };
-          return NextResponse.json({ event });
+          // Not found in Postgres, try in-memory
+          console.log('[GET /api/events/:id] Not found in database, checking in-memory store');
+        } finally {
+          client.release();
         }
-
-        // Not found in Supabase or error occurred, try in-memory
-        console.log('[GET /backend/events/:id] Not found in Supabase, checking in-memory store');
       } catch (e: unknown) {
         const message = e instanceof Error ? e.message : 'Database error';
-        console.error('[GET /backend/events/:id] Supabase error:', message);
+        console.error('[GET /api/events/:id] Database error:', message);
       }
     }
 

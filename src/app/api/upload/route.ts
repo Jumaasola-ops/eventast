@@ -3,8 +3,12 @@ import { supabase, ensureStorageBucket } from '@/lib/supabase';
 
 export async function POST(req: NextRequest) {
   try {
-    // Ensure storage bucket exists
-    await ensureStorageBucket();
+    // Ensure storage bucket exists (skip if Supabase is not available)
+    try {
+      await ensureStorageBucket();
+    } catch (e) {
+      console.warn('[POST /api/upload] Storage bucket not available:', e);
+    }
     
     if (!supabase) {
       // If Supabase Storage isn't available, return the base64 URL directly
@@ -19,13 +23,6 @@ export async function POST(req: NextRequest) {
 
     if (!image || !image.startsWith('data:image/')) {
       return NextResponse.json({ error: 'Invalid image data' }, { status: 400 });
-    }
-
-    // Try to ensure storage bucket exists
-    try {
-      await ensureStorageBucket();
-    } catch (e) {
-      console.warn('Failed to ensure bucket exists:', e);
     }
 
     // Extract base64 data and mime type

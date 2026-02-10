@@ -26,16 +26,29 @@ function getConnectionString(): string | null {
     process.env.SUPABASE_POSTGRES_URL,
     process.env.PG_CONNECTION_STRING,
   ];
-  return (candidates.find(Boolean) as string | undefined) || null;
+  const conn = (candidates.find(Boolean) as string | undefined) || null;
+  
+  if (conn) {
+    const which = ['DATABASE_URL', 'POSTGRES_URL', 'POSTGRES_PRISMA_URL', 'SUPABASE_DB_URL', 'SUPABASE_POSTGRES_URL', 'PG_CONNECTION_STRING'].find(
+      (name) => process.env[name] === conn
+    );
+    console.log(`[getConnectionString] Using ${which}`);
+  }
+  
+  return conn;
 }
 
 export function getPg(): any | null {
   if (cachedPool !== undefined) return cachedPool;
   const conn = getConnectionString();
   if (!conn) {
+    console.log('[getPg] No database connection string found');
     cachedPool = null;
     return cachedPool;
   }
+  // Log which connection string is being used (redact the password)
+  const redactedConn = conn.replace(/(:\/\/)([^:]+):([^@]+)@/, '$1[user]:[redacted]@');
+  console.log('[getPg] Creating pool with:', redactedConn);
   cachedPool = new pg.Pool({ connectionString: conn, ssl: getSslOption(conn) });
   return cachedPool;
 }
@@ -50,17 +63,23 @@ function getSslOption(conn: string): any | undefined {
 // Ensure base tables exist. No-ops if no Postgres connection is configured.
 export async function ensureBaseTables(): Promise<void> {
   const pg = getPg();
-  if (!pg) return;
-  const client = await pg.connect();
+  if (!pg) {
+    console.log('[ensureBaseTables] No Postgres connection configured');
+    return;
+  }
+  let client;
+  try {
+    client = await pg.connect();
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    console.error('[ensureBaseTables] Failed to connect to database:', msg);
+    throw e;
+  }
   try {
     await client.query('begin');
 
     // UUID support
     await client.query('CREATE EXTENSION IF NOT EXISTS "pgcrypto"');
-    
-    // Invalidate Supabase schema cache after table creation to ensure client recognizes new tables
-    const supabaseClient = supabaseAdmin || supabase;
-    const shouldRefreshCache = supabaseClient !== null;
 
     // events table (used via Supabase client). Keep schema minimal and flexible.
     await client.query(`
@@ -68,6 +87,7 @@ export async function ensureBaseTables(): Promise<void> {
         id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
         created_at timestamptz NOT NULL DEFAULT now(),
         title text NOT NULL,
+        slug text NULL,
         date date NOT NULL,
         time text NULL,
         venue text NOT NULL,
@@ -75,6 +95,7 @@ export async function ensureBaseTables(): Promise<void> {
         banner_url text NULL,
         description text NULL,
         organizer text NULL,
+        organizer_id text NULL,
         contact text NULL,
         capacity integer NULL,
         tickets jsonb NULL
@@ -180,12 +201,6 @@ export async function ensureBaseTables(): Promise<void> {
     `);
 
     await client.query('commit');
-    
-    // Small delay to allow Supabase schema cache to refresh
-    // This ensures the Supabase client recognizes the newly created tables
-    if (shouldRefreshCache) {
-      await new Promise(resolve => setTimeout(resolve, 100));
-    }
   } catch (e) {
     await client.query('rollback');
     throw e;
@@ -239,9 +254,6 @@ export async function ensurePerEventTables(eventId: string): Promise<void> {
     await client.query(`CREATE INDEX IF NOT EXISTS ${attendeesTable}_code_idx ON ${attendeesTable} (code)`);
 
     await client.query('commit');
-    
-    // Small delay to allow Supabase schema cache to refresh
-    await new Promise(resolve => setTimeout(resolve, 100));
   } catch (e) {
     await client.query('rollback');
     throw e;
