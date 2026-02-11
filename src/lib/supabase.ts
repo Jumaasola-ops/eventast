@@ -271,16 +271,14 @@ export async function ensureStorageBucket(): Promise<void> {
     // Try to get the bucket
     const { error } = await client.storage.getBucket('event-banners');
     
-    if (error) {
+    if (error && supabaseAdmin) {
       // If bucket doesn't exist, create it (only works with admin client)
-      if (supabaseAdmin) {
-        const { error: createError } = await supabaseAdmin.storage.createBucket('event-banners', {
-          public: true,
-          allowedMimeTypes: ['image/jpeg', 'image/png', 'image/gif', 'image/webp'],
-        });
-        if (createError) {
-          console.warn('Failed to create storage bucket:', createError);
-        }
+      const { error: createError } = await supabaseAdmin.storage.createBucket('event-banners', {
+        public: true,
+        allowedMimeTypes: ['image/jpeg', 'image/png', 'image/gif', 'image/webp'],
+      });
+      if (createError) {
+        console.warn('Failed to create storage bucket:', createError);
       }
     }
   } catch (e) {
