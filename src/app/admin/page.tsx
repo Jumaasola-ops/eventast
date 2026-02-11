@@ -33,13 +33,16 @@ type Dispute = {
   createdAt: string;
 };
 
-// Live-backed admin state fetchers
+// Admin data state fetcher
 async function adminApi<T>(action: string, params?: Record<string, unknown>): Promise<T> {
   const res = await fetch('/api/admin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, params }) });
   const json = await res.json();
   if (!res.ok) {
-    const errorMsg = json?.error || `HTTP ${res.status}: Admin API error`;
-    console.error(`[adminApi] ${action} failed:`, errorMsg);
+    const errorMsg = json?.error || `HTTP ${res.status}`;
+    // Only log non-expected errors (connection issues are expected during development)
+    if (res.status !== 503) {
+      console.error(`[adminApi] ${action} failed:`, errorMsg);
+    }
     throw new Error(errorMsg);
   }
   return json as T;

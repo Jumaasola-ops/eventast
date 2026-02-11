@@ -32,7 +32,22 @@ export async function POST(req: NextRequest) {
 
     await ensureBaseTables();
 
-    const client = await pg.connect();
+    let client;
+    try {
+      client = await pg.connect();
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : 'Database connection failed';
+      console.error('[POST /api/admin] Connection error:', msg);
+      // Return empty/safe responses for read operations when DB is unavailable
+      if (action === 'platformAnalytics') {
+        return NextResponse.json({
+          totals: { bookings: 0, revenue: 0, refundRate: 0 },
+          bookingsByCategory: []
+        });
+      }
+      return NextResponse.json({ error: 'Database connection failed' }, { status: 503 });
+    }
+    
     try {
       switch (action) {
         case 'listUsers': {
