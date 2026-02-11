@@ -115,6 +115,22 @@ interface Payment {
   updated_at: string;
 }
 
+interface Support {
+  id: string;
+  user_id: string;
+  user_name?: string;
+  user_email?: string;
+  subject: string;
+  description: string;
+  priority: 'low' | 'medium' | 'high';
+  category: string;
+  status: 'open' | 'in_progress' | 'resolved' | 'closed';
+  assigned_to?: string;
+  replies_count?: number;
+  created_at: string;
+  updated_at: string;
+}
+
 // Admin API call helper
 async function adminApi<T>(action: string, params?: Record<string, unknown>): Promise<T> {
   const res = await fetch('/api/admin', {
@@ -1817,6 +1833,473 @@ function EditPaymentModal({
   );
 }
 
+// Support Management Component
+function SupportManagement({ support: initialSupport, onRefresh }: { support: Support[]; onRefresh: () => void }) {
+  const [supportTickets, setSupportTickets] = useState(initialSupport);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [filterStatus, setFilterStatus] = useState<string>('');
+  const [filterPriority, setFilterPriority] = useState<string>('');
+  const [selectedTickets, setSelectedTickets] = useState<Set<string>>(new Set());
+  const [viewingTicket, setViewingTicket] = useState<Support | null>(null);
+  const [editingTicket, setEditingTicket] = useState<Support | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+
+  useEffect(() => {
+    setSupportTickets(initialSupport);
+  }, [initialSupport]);
+
+  const filteredTickets = supportTickets
+    .filter(t =>
+      (searchTerm === '' ||
+        (t.user_name?.toLowerCase() ?? '').includes(searchTerm.toLowerCase()) ||
+        (t.user_email?.toLowerCase() ?? '').includes(searchTerm.toLowerCase()) ||
+        t.subject.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        t.description.toLowerCase().includes(searchTerm.toLowerCase())) &&
+      (filterStatus === '' || t.status === filterStatus) &&
+      (filterPriority === '' || t.priority === filterPriority)
+    )
+    .sort((a, b) => {
+      const aTime = new Date(a.created_at).getTime();
+      const bTime = new Date(b.created_at).getTime();
+      return aTime < bTime ? 1 : -1;
+    });
+
+  const handleResolveTicket = async (ticket: Support, newStatus: 'in_progress' | 'resolved' | 'closed') => {
+    setIsLoading(true);
+    try {
+      await adminApi('resolveSupportTicket', { id: ticket.id, status: newStatus });
+      setEditingTicket(null);
+      onRefresh();
+    } catch {
+      alert('Failed to update ticket');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleSelectAll = () => {
+    if (selectedTickets.size === filteredTickets.length) {
+      setSelectedTickets(new Set());
+    } else {
+      setSelectedTickets(new Set(filteredTickets.map(t => t.id)));
+    }
+  };
+
+  const toggleSelectTicket = (ticketId: string) => {
+    const newSet = new Set(selectedTickets);
+    if (newSet.has(ticketId)) {
+      newSet.delete(ticketId);
+    } else {
+      newSet.add(ticketId);
+    }
+    setSelectedTickets(newSet);
+  };
+
+  const exportToCSV = () => {
+    const headers = ['ID', 'User', 'Email', 'Subject', 'Priority', 'Status', 'Category', 'Created Date'];
+    const rows = filteredTickets.map(t => [
+      t.id,
+      t.user_name || 'N/A',
+      t.user_email || 'N/A',
+      t.subject,
+      t.priority,
+      t.status,
+      t.category,
+      new Date(t.created_at).toLocaleDateString(),
+    ]);
+
+    const csv = [headers, ...rows].map(r => r.map(v => `"${v}"`).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `support-tickets-${new Date().toISOString().split('T')[0]}.csv`;
+    a.click();
+  };
+
+  const openCount = filteredTickets.filter(t => t.status === 'open').length;
+  const inProgressCount = filteredTickets.filter(t => t.status === 'in_progress').length;
+  const highPriorityCount = filteredTickets.filter(t => t.priority === 'high').length;
+
+  return (
+    <div className="space-y-6">
+      {/* Stats Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div className="bg-white rounded-lg shadow p-4 border border-gray-100">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-gray-600">Total Tickets</p>
+              <p className="text-2xl font-bold text-gray-900">{supportTickets.length}</p>
+            </div>
+            <AlertCircle className="text-blue-500" size={32} />
+          </div>
+        </div>
+        <div className="bg-white rounded-lg shadow p-4 border border-gray-100">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-gray-600">Open</p>
+              <p className="text-2xl font-bold text-orange-600">{openCount}</p>
+            </div>
+            <Search className="text-orange-500" size={32} />
+          </div>
+        </div>
+        <div className="bg-white rounded-lg shadow p-4 border border-gray-100">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-gray-600">In Progress</p>
+              <p className="text-2xl font-bold text-yellow-600">{inProgressCount}</p>
+            </div>
+            <Clock className="text-yellow-500" size={32} />
+          </div>
+        </div>
+        <div className="bg-white rounded-lg shadow p-4 border border-gray-100">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-gray-600">High Priority</p>
+              <p className="text-2xl font-bold text-red-600">{highPriorityCount}</p>
+            </div>
+            <AlertCircle className="text-red-500" size={32} />
+          </div>
+        </div>
+      </div>
+
+      {/* Toolbar */}
+      <div className="bg-white rounded-lg shadow p-6 border border-gray-100">
+        <div className="space-y-4">
+          {/* Search and Actions */}
+          <div className="flex flex-col lg:flex-row gap-4 items-start lg:items-center justify-between">
+            <div className="flex-1 relative">
+              <Search className="absolute left-3 top-3 text-gray-400" size={20} />
+              <input
+                type="text"
+                placeholder="Search by user, subject, or description..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+              />
+            </div>
+            <div className="flex gap-2">
+              <button
+                onClick={exportToCSV}
+                className="flex items-center gap-2 px-4 py-2 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 transition"
+              >
+                <Download size={20} />
+                Export
+              </button>
+            </div>
+          </div>
+
+          {/* Filters */}
+          <div className="flex flex-col lg:flex-row gap-3 items-start lg:items-center">
+            <div className="flex items-center gap-2 text-gray-600">
+              <Filter size={20} />
+              <span className="text-sm font-medium">Filters:</span>
+            </div>
+            <select
+              value={filterStatus}
+              onChange={(e) => setFilterStatus(e.target.value)}
+              className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent text-sm"
+            >
+              <option value="">All Status</option>
+              <option value="open">Open</option>
+              <option value="in_progress">In Progress</option>
+              <option value="resolved">Resolved</option>
+              <option value="closed">Closed</option>
+            </select>
+            <select
+              value={filterPriority}
+              onChange={(e) => setFilterPriority(e.target.value)}
+              className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent text-sm"
+            >
+              <option value="">All Priority</option>
+              <option value="low">Low</option>
+              <option value="medium">Medium</option>
+              <option value="high">High</option>
+            </select>
+            {(searchTerm || filterStatus || filterPriority) && (
+              <button
+                onClick={() => {
+                  setSearchTerm('');
+                  setFilterStatus('');
+                  setFilterPriority('');
+                }}
+                className="text-sm text-emerald-600 hover:text-emerald-700 font-medium"
+              >
+                Clear Filters
+              </button>
+            )}
+          </div>
+
+          {/* Results Info */}
+          <div className="text-sm text-gray-600">
+            Showing {filteredTickets.length} of {supportTickets.length} tickets
+          </div>
+        </div>
+      </div>
+
+      {/* Support Tickets Table */}
+      <div className="bg-white rounded-lg shadow border border-gray-100 overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full">
+            <thead>
+              <tr className="border-b border-gray-200 bg-gray-50">
+                <th className="px-6 py-4">
+                  <input
+                    type="checkbox"
+                    checked={selectedTickets.size === filteredTickets.length && filteredTickets.length > 0}
+                    onChange={handleSelectAll}
+                    className="rounded border-gray-300"
+                  />
+                </th>
+                {['Subject', 'User', 'Priority', 'Status', 'Category', 'Date', 'Actions'].map(header => (
+                  <th key={header} className="px-6 py-4 text-left text-sm font-semibold text-gray-900">
+                    {header}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {filteredTickets.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="px-6 py-12 text-center text-gray-500">
+                    No support tickets found
+                  </td>
+                </tr>
+              ) : (
+                filteredTickets.map(ticket => (
+                  <tr key={ticket.id} className="border-b border-gray-100 hover:bg-gray-50">
+                    <td className="px-6 py-4">
+                      <input
+                        type="checkbox"
+                        checked={selectedTickets.has(ticket.id)}
+                        onChange={() => toggleSelectTicket(ticket.id)}
+                        className="rounded border-gray-300"
+                      />
+                    </td>
+                    <td className="px-6 py-4 text-sm font-medium text-gray-900 max-w-xs truncate">{ticket.subject}</td>
+                    <td className="px-6 py-4 text-sm text-gray-700">{ticket.user_name || 'N/A'}</td>
+                    <td className="px-6 py-4 text-sm">
+                      <span className={`px-3 py-1 rounded-full text-xs font-medium ${
+                        ticket.priority === 'high'
+                          ? 'bg-red-100 text-red-700'
+                          : ticket.priority === 'medium'
+                          ? 'bg-yellow-100 text-yellow-700'
+                          : 'bg-green-100 text-green-700'
+                      }`}>
+                        {ticket.priority.charAt(0).toUpperCase() + ticket.priority.slice(1)}
+                      </span>
+                    </td>
+                    <td className="px-6 py-4 text-sm">
+                      <span className={`px-3 py-1 rounded-full text-xs font-medium ${
+                        ticket.status === 'open'
+                          ? 'bg-orange-100 text-orange-700'
+                          : ticket.status === 'in_progress'
+                          ? 'bg-blue-100 text-blue-700'
+                          : ticket.status === 'resolved'
+                          ? 'bg-green-100 text-green-700'
+                          : 'bg-gray-100 text-gray-700'
+                      }`}>
+                        {ticket.status === 'in_progress' ? 'In Progress' : ticket.status.charAt(0).toUpperCase() + ticket.status.slice(1)}
+                      </span>
+                    </td>
+                    <td className="px-6 py-4 text-sm text-gray-700">{ticket.category}</td>
+                    <td className="px-6 py-4 text-sm text-gray-600">
+                      {new Date(ticket.created_at).toLocaleDateString()}
+                    </td>
+                    <td className="px-6 py-4 text-sm">
+                      <div className="flex gap-2">
+                        <button
+                          onClick={() => setViewingTicket(ticket)}
+                          className="p-2 text-blue-600 hover:bg-blue-50 rounded transition"
+                          title="View details"
+                        >
+                          <Eye size={16} />
+                        </button>
+                        <button
+                          onClick={() => setEditingTicket(ticket)}
+                          className="p-2 text-emerald-600 hover:bg-emerald-50 rounded transition"
+                          title="Change status"
+                        >
+                          <Edit2 size={16} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* View Ticket Modal */}
+      {viewingTicket && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg shadow-lg max-w-md w-full max-h-[90vh] overflow-y-auto">
+            <div className="p-6 border-b border-gray-200 flex items-center justify-between sticky top-0 bg-white">
+              <h3 className="text-lg font-bold text-gray-900">Ticket Details</h3>
+              <button onClick={() => setViewingTicket(null)} className="text-gray-500 hover:text-gray-700">
+                <X size={24} />
+              </button>
+            </div>
+            <div className="p-6 space-y-4">
+              <div>
+                <p className="text-sm font-medium text-gray-600">Subject</p>
+                <p className="text-gray-900 font-bold">{viewingTicket.subject}</p>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <p className="text-sm font-medium text-gray-600">User</p>
+                  <p className="text-gray-900 text-sm">{viewingTicket.user_name || 'N/A'}</p>
+                </div>
+                <div>
+                  <p className="text-sm font-medium text-gray-600">Email</p>
+                  <p className="text-gray-900 text-sm">{viewingTicket.user_email || 'N/A'}</p>
+                </div>
+              </div>
+              <div>
+                <p className="text-sm font-medium text-gray-600">Description</p>
+                <p className="text-gray-700 text-sm whitespace-pre-wrap">{viewingTicket.description}</p>
+              </div>
+              <div className="grid grid-cols-3 gap-4">
+                <div>
+                  <p className="text-sm font-medium text-gray-600">Priority</p>
+                  <p className={`font-semibold text-sm ${
+                    viewingTicket.priority === 'high' ? 'text-red-600' :
+                    viewingTicket.priority === 'medium' ? 'text-yellow-600' : 'text-green-600'
+                  }`}>
+                    {viewingTicket.priority.charAt(0).toUpperCase() + viewingTicket.priority.slice(1)}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-sm font-medium text-gray-600">Status</p>
+                  <p className="font-semibold text-sm text-blue-600">
+                    {viewingTicket.status === 'in_progress' ? 'In Progress' : viewingTicket.status.charAt(0).toUpperCase() + viewingTicket.status.slice(1)}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-sm font-medium text-gray-600">Category</p>
+                  <p className="text-gray-900 font-semibold text-sm">{viewingTicket.category}</p>
+                </div>
+              </div>
+              <div>
+                <p className="text-sm font-medium text-gray-600">Created Date</p>
+                <p className="text-gray-900">{new Date(viewingTicket.created_at).toLocaleString()}</p>
+              </div>
+              <div className="pt-4 flex gap-2">
+                <button
+                  onClick={() => {
+                    setViewingTicket(null);
+                    setEditingTicket(viewingTicket);
+                  }}
+                  className="flex-1 bg-emerald-600 text-white px-4 py-2 rounded-lg hover:bg-emerald-700 transition"
+                >
+                  Update Status
+                </button>
+                <button
+                  onClick={() => setViewingTicket(null)}
+                  className="flex-1 bg-gray-200 text-gray-900 px-4 py-2 rounded-lg hover:bg-gray-300 transition"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Resolve/Update Ticket Modal */}
+      {editingTicket && (
+        <ResolveSupportModal
+          ticket={editingTicket}
+          isLoading={isLoading}
+          onResolve={handleResolveTicket}
+          onClose={() => setEditingTicket(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+// Resolve Support Modal Component
+function ResolveSupportModal({
+  ticket,
+  isLoading,
+  onResolve,
+  onClose,
+}: {
+  ticket: Support;
+  isLoading: boolean;
+  onResolve: (ticket: Support, status: 'in_progress' | 'resolved' | 'closed') => void;
+  onClose: () => void;
+}) {
+  const [status, setStatus] = useState<'in_progress' | 'resolved' | 'closed'>(ticket.status as 'in_progress' | 'resolved' | 'closed' || 'in_progress');
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    onResolve(ticket, status);
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+      <div className="bg-white rounded-lg shadow-lg max-w-md w-full">
+        <div className="p-6 border-b border-gray-200 flex items-center justify-between">
+          <h3 className="text-lg font-bold text-gray-900">Update Ticket Status</h3>
+          <button onClick={onClose} className="text-gray-500 hover:text-gray-700" disabled={isLoading}>
+            <X size={24} />
+          </button>
+        </div>
+        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-900 mb-1">Subject (Read-only)</label>
+            <input
+              type="text"
+              value={ticket.subject}
+              disabled
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg bg-gray-50 text-gray-600"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-900 mb-1">New Status</label>
+            <select
+              value={status}
+              onChange={(e) => setStatus(e.target.value as 'in_progress' | 'resolved' | 'closed')}
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+              disabled={isLoading}
+            >
+              <option value="in_progress">In Progress</option>
+              <option value="resolved">Resolved</option>
+              <option value="closed">Closed</option>
+            </select>
+          </div>
+          <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+            <p className="text-sm text-blue-900">
+              <strong>Current Status:</strong> {ticket.status === 'in_progress' ? 'In Progress' : ticket.status.charAt(0).toUpperCase() + ticket.status.slice(1)}
+            </p>
+          </div>
+          <div className="flex gap-3 pt-4">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={isLoading}
+              className="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isLoading}
+              className="flex-1 px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition disabled:bg-emerald-400"
+            >
+              {isLoading ? 'Updating...' : 'Update Status'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
 // Dispute Management Component
 function DisputeManagement({ disputes: initialDisputes, onRefresh }: { disputes: Dispute[]; onRefresh: () => void }) {
   const [disputes, setDisputes] = useState(initialDisputes);
@@ -3028,6 +3511,7 @@ export default function AdminDashboard() {
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [disputes, setDisputes] = useState<Dispute[]>([]);
+  const [support, setSupport] = useState<Support[]>([]);
   const [stats, setStats] = useState({
     totalUsers: 0,
     totalEvents: 0,
@@ -3044,7 +3528,7 @@ export default function AdminDashboard() {
   async function loadData() {
     setLoading(true);
     try {
-      const [usersRes, statsRes, eventsRes, bookingsRes, paymentsRes, disputesRes] = await Promise.allSettled([
+      const [usersRes, statsRes, eventsRes, bookingsRes, paymentsRes, disputesRes, supportRes] = await Promise.allSettled([
         adminApi<{ users: User[] }>('listUsers').catch(() => ({ users: [] })),
         adminApi<any>('platformAnalytics').catch(() => ({
           totals: { bookings: 0, revenue: 0 },
@@ -3054,6 +3538,7 @@ export default function AdminDashboard() {
         adminApi<{ bookings: Booking[] }>('listBookings').catch(() => ({ bookings: [] })),
         adminApi<{ payments: Payment[] }>('listPayments').catch(() => ({ payments: [] })),
         adminApi<{ disputes: Dispute[] }>('listDisputes').catch(() => ({ disputes: [] })),
+        adminApi<{ support: Support[] }>('listSupportTickets').catch(() => ({ support: [] })),
       ]);
 
       if (usersRes.status === 'fulfilled') {
@@ -3074,6 +3559,9 @@ export default function AdminDashboard() {
 
       if (disputesRes.status === 'fulfilled') {
         setDisputes(disputesRes.value.disputes || []);
+      }
+      if (supportRes.status === 'fulfilled') {
+        setSupport(supportRes.value.support || []);
       }
 
       if (statsRes.status === 'fulfilled') {
@@ -3245,12 +3733,7 @@ export default function AdminDashboard() {
             <DisputeManagement disputes={disputes} onRefresh={loadData} />
           ) : activeTab === 'support' ? (
             // Support Tab
-            <div className="bg-white rounded-lg shadow p-6">
-              <h3 className="text-lg font-bold text-gray-900 mb-6">Support Tickets</h3>
-              <div className="text-center py-12 text-gray-500">
-                <p>Support ticket management coming soon</p>
-              </div>
-            </div>
+            <SupportManagement support={support} onRefresh={loadData} />
           ) : (
             // Settings Tab
             <div className="bg-white rounded-lg shadow p-6">
