@@ -18,10 +18,21 @@ import {
   DollarSign,
   CheckCircle,
   Clock,
+  Search,
+  Filter,
+  Download,
+  Eye,
+  Mail,
+  Phone,
+  Shield,
+  Lock,
 } from 'lucide-react';
+import Image from 'next/image';
 
 // Types
 type AdminTab = 'overview' | 'users' | 'events' | 'bookings' | 'payments' | 'disputes' | 'support' | 'settings';
+type SortField = 'name' | 'email' | 'created_at' | 'role';
+type SortOrder = 'asc' | 'desc';
 
 interface StatCard {
   label: string;
@@ -34,9 +45,12 @@ interface User {
   id: string;
   name: string;
   email: string;
+  phone?: string;
   role: string;
   status: 'active' | 'blocked';
-  createdAt: string;
+  created_at: string;
+  updated_at: string;
+  image_url?: string;
 }
 
 interface Dispute {
@@ -81,65 +95,590 @@ function StatCard({ label, value, icon, color }: StatCard) {
   );
 }
 
-// Table Component
-function AdminTable({
-  columns,
-  data,
-  onEdit,
-  onDelete,
-}: {
-  columns: { key: string; label: string }[];
-  data: any[];
-  onEdit?: (item: any) => void;
-  onDelete?: (item: any) => void;
-}) {
-  if (!data || data.length === 0) {
-    return (
-      <div className="text-center py-12">
-        <p className="text-gray-500">No data available</p>
-      </div>
-    );
-  }
+// User Management Component
+function UserManagement({ users: initialUsers, onRefresh }: { users: User[]; onRefresh: () => void }) {
+  const [users, setUsers] = useState(initialUsers);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [filterRole, setFilterRole] = useState<string>('');
+  const [filterStatus, setFilterStatus] = useState<string>('');
+  const [sortField, setSortField] = useState<SortField>('created_at');
+  const [sortOrder, setSortOrder] = useState<SortOrder>('desc');
+  const [selectedUsers, setSelectedUsers] = useState<Set<string>>(new Set());
+  const [editingUser, setEditingUser] = useState<User | null>(null);
+  const [viewingUser, setViewingUser] = useState<User | null>(null);
+  const [deletingUser, setDeletingUser] = useState<User | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+
+  // Update users when initial data changes
+  useEffect(() => {
+    setUsers(initialUsers);
+  }, [initialUsers]);
+
+  // Filter and sort users
+  const filteredUsers = users
+    .filter(u =>
+      (searchTerm === '' ||
+        u.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        u.email.toLowerCase().includes(searchTerm.toLowerCase())) &&
+      (filterRole === '' || u.role === filterRole) &&
+      (filterStatus === '' || u.status === filterStatus)
+    )
+    .sort((a, b) => {
+      let aVal: any = a[sortField];
+      let bVal: any = b[sortField];
+      if (sortField === 'created_at') {
+        aVal = new Date(a.created_at).getTime();
+        bVal = new Date(b.created_at).getTime();
+      }
+      if (sortOrder === 'asc') {
+        return aVal > bVal ? 1 : -1;
+      } else {
+        return aVal < bVal ? 1 : -1;
+      }
+    });
+
+  const handleEditUser = async (user: User, updates: Partial<User>) => {
+    setIsLoading(true);
+    try {
+      await adminApi('updateUser', { id: user.id, ...updates });
+      setEditingUser(null);
+      onRefresh();
+    } catch {
+      alert('Failed to update user');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleDeleteUser = async (user: User) => {
+    setIsLoading(true);
+    try {
+      await adminApi('deleteUser', { id: user.id });
+      setDeletingUser(null);
+      onRefresh();
+    } catch {
+      alert('Failed to delete user');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleBulkDelete = async () => {
+    if (selectedUsers.size === 0) return;
+    if (!confirm(`Delete ${selectedUsers.size} users?`)) return;
+
+    setIsLoading(true);
+    try {
+      for (const userId of selectedUsers) {
+        await adminApi('deleteUser', { id: userId });
+      }
+      setSelectedUsers(new Set());
+      onRefresh();
+    } catch {
+      alert('Failed to delete some users');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleSelectAll = () => {
+    if (selectedUsers.size === filteredUsers.length) {
+      setSelectedUsers(new Set());
+    } else {
+      setSelectedUsers(new Set(filteredUsers.map(u => u.id)));
+    }
+  };
+
+  const toggleSelectUser = (userId: string) => {
+    const newSet = new Set(selectedUsers);
+    if (newSet.has(userId)) {
+      newSet.delete(userId);
+    } else {
+      newSet.add(userId);
+    }
+    setSelectedUsers(newSet);
+  };
+
+  const exportToCSV = () => {
+    const headers = ['ID', 'Name', 'Email', 'Phone', 'Role', 'Status', 'Joined'];
+    const rows = filteredUsers.map(u => [
+      u.id,
+      u.name || 'N/A',
+      u.email,
+      u.phone || 'N/A',
+      u.role || 'user',
+      u.status,
+      new Date(u.created_at).toLocaleDateString(),
+    ]);
+
+    const csv = [headers, ...rows].map(r => r.map(v => `"${v}"`).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `users-${new Date().toISOString().split('T')[0]}.csv`;
+    a.click();
+  };
+
+  const roleOptions = ['user', 'organizer', 'admin'];
+  const statusOptions = ['active', 'blocked'];
 
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full">
-        <thead>
-          <tr className="border-b border-gray-200 bg-gray-50">
-            {columns.map((col) => (
-              <th key={col.key} className="px-6 py-4 text-left text-sm font-semibold text-gray-900">
-                {col.label}
-              </th>
-            ))}
-            <th className="px-6 py-4 text-left text-sm font-semibold text-gray-900">Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {data.map((item, idx) => (
-            <tr key={idx} className="border-b border-gray-100 hover:bg-gray-50">
-              {columns.map((col) => (
-                <td key={col.key} className="px-6 py-4 text-sm text-gray-700">
-                  {item[col.key]}
-                </td>
+    <div className="space-y-6">
+      {/* Stats Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div className="bg-white rounded-lg shadow p-4 border border-gray-100">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-gray-600">Total Users</p>
+              <p className="text-2xl font-bold text-gray-900">{users.length}</p>
+            </div>
+            <Users className="text-blue-500" size={32} />
+          </div>
+        </div>
+        <div className="bg-white rounded-lg shadow p-4 border border-gray-100">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-gray-600">Active</p>
+              <p className="text-2xl font-bold text-green-600">{users.filter(u => u.status === 'active').length}</p>
+            </div>
+            <CheckCircle className="text-green-500" size={32} />
+          </div>
+        </div>
+        <div className="bg-white rounded-lg shadow p-4 border border-gray-100">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-gray-600">Organizers</p>
+              <p className="text-2xl font-bold text-emerald-600">{users.filter(u => u.role === 'organizer').length}</p>
+            </div>
+            <Shield className="text-emerald-500" size={32} />
+          </div>
+        </div>
+        <div className="bg-white rounded-lg shadow p-4 border border-gray-100">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-gray-600">Blocked</p>
+              <p className="text-2xl font-bold text-red-600">{users.filter(u => u.status === 'blocked').length}</p>
+            </div>
+            <Lock className="text-red-500" size={32} />
+          </div>
+        </div>
+      </div>
+
+      {/* Toolbar */}
+      <div className="bg-white rounded-lg shadow p-6 border border-gray-100">
+        <div className="space-y-4">
+          {/* Search and Actions */}
+          <div className="flex flex-col lg:flex-row gap-4 items-start lg:items-center justify-between">
+            <div className="flex-1 relative">
+              <Search className="absolute left-3 top-3 text-gray-400" size={20} />
+              <input
+                type="text"
+                placeholder="Search by name or email..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+              />
+            </div>
+            <div className="flex gap-2">
+              <button
+                onClick={exportToCSV}
+                className="flex items-center gap-2 px-4 py-2 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 transition"
+              >
+                <Download size={20} />
+                Export
+              </button>
+              {selectedUsers.size > 0 && (
+                <button
+                  onClick={handleBulkDelete}
+                  disabled={isLoading}
+                  className="flex items-center gap-2 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition disabled:bg-red-400"
+                >
+                  <Trash2 size={20} />
+                  Delete ({selectedUsers.size})
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Filters */}
+          <div className="flex flex-col lg:flex-row gap-3 items-start lg:items-center">
+            <div className="flex items-center gap-2 text-gray-600">
+              <Filter size={20} />
+              <span className="text-sm font-medium">Filters:</span>
+            </div>
+            <select
+              value={filterRole}
+              onChange={(e) => setFilterRole(e.target.value)}
+              className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent text-sm"
+            >
+              <option value="">All Roles</option>
+              {roleOptions.map(role => (
+                <option key={role} value={role}>{role}</option>
               ))}
-              <td className="px-6 py-4 text-sm">
-                <div className="flex gap-2">
-                  {onEdit && (
-                    <button onClick={() => onEdit(item)} className="p-2 text-blue-600 hover:bg-blue-50 rounded">
-                      <Edit2 size={16} />
+            </select>
+            <select
+              value={filterStatus}
+              onChange={(e) => setFilterStatus(e.target.value)}
+              className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent text-sm"
+            >
+              <option value="">All Status</option>
+              {statusOptions.map(status => (
+                <option key={status} value={status}>{status}</option>
+              ))}
+            </select>
+            {(searchTerm || filterRole || filterStatus) && (
+              <button
+                onClick={() => {
+                  setSearchTerm('');
+                  setFilterRole('');
+                  setFilterStatus('');
+                }}
+                className="text-sm text-emerald-600 hover:text-emerald-700 font-medium"
+              >
+                Clear Filters
+              </button>
+            )}
+          </div>
+
+          {/* Results Info */}
+          <div className="text-sm text-gray-600">
+            Showing {filteredUsers.length} of {users.length} users
+          </div>
+        </div>
+      </div>
+
+      {/* Users Table */}
+      <div className="bg-white rounded-lg shadow border border-gray-100 overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full">
+            <thead>
+              <tr className="border-b border-gray-200 bg-gray-50">
+                <th className="px-6 py-4">
+                  <input
+                    type="checkbox"
+                    checked={selectedUsers.size === filteredUsers.length && filteredUsers.length > 0}
+                    onChange={handleSelectAll}
+                    className="rounded border-gray-300"
+                  />
+                </th>
+                {['Name', 'Email', 'Role', 'Status', 'Joined', 'Actions'].map(header => (
+                  <th key={header} className="px-6 py-4 text-left text-sm font-semibold text-gray-900">
+                    <button
+                      onClick={() => {
+                        if (header === 'Name') setSortField('name');
+                        else if (header === 'Email') setSortField('email');
+                        else if (header === 'Joined') setSortField('created_at');
+                        else if (header === 'Role') setSortField('role');
+                        else return;
+                        setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc');
+                      }}
+                      className="hover:text-emerald-600"
+                    >
+                      {header}
                     </button>
-                  )}
-                  {onDelete && (
-                    <button onClick={() => onDelete(item)} className="p-2 text-red-600 hover:bg-red-50 rounded">
-                      <Trash2 size={16} />
-                    </button>
-                  )}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {filteredUsers.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-6 py-12 text-center text-gray-500">
+                    No users found
+                  </td>
+                </tr>
+              ) : (
+                filteredUsers.map(user => (
+                  <tr key={user.id} className="border-b border-gray-100 hover:bg-gray-50">
+                    <td className="px-6 py-4">
+                      <input
+                        type="checkbox"
+                        checked={selectedUsers.has(user.id)}
+                        onChange={() => toggleSelectUser(user.id)}
+                        className="rounded border-gray-300"
+                      />
+                    </td>
+                    <td className="px-6 py-4 text-sm font-medium text-gray-900">{user.name || 'N/A'}</td>
+                    <td className="px-6 py-4 text-sm text-gray-700">{user.email}</td>
+                    <td className="px-6 py-4 text-sm">
+                      <span className="px-3 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-700">
+                        {user.role || 'user'}
+                      </span>
+                    </td>
+                    <td className="px-6 py-4 text-sm">
+                      <span className={`px-3 py-1 rounded-full text-xs font-medium ${
+                        user.status === 'active'
+                          ? 'bg-green-100 text-green-700'
+                          : 'bg-red-100 text-red-700'
+                      }`}>
+                        {user.status}
+                      </span>
+                    </td>
+                    <td className="px-6 py-4 text-sm text-gray-600">
+                      {new Date(user.created_at).toLocaleDateString()}
+                    </td>
+                    <td className="px-6 py-4 text-sm">
+                      <div className="flex gap-2">
+                        <button
+                          onClick={() => setViewingUser(user)}
+                          className="p-2 text-blue-600 hover:bg-blue-50 rounded transition"
+                          title="View details"
+                        >
+                          <Eye size={16} />
+                        </button>
+                        <button
+                          onClick={() => setEditingUser(user)}
+                          className="p-2 text-emerald-600 hover:bg-emerald-50 rounded transition"
+                          title="Edit user"
+                        >
+                          <Edit2 size={16} />
+                        </button>
+                        <button
+                          onClick={() => setDeletingUser(user)}
+                          className="p-2 text-red-600 hover:bg-red-50 rounded transition"
+                          title="Delete user"
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* View User Modal */}
+      {viewingUser && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg shadow-lg max-w-md w-full">
+            <div className="p-6 border-b border-gray-200 flex items-center justify-between">
+              <h3 className="text-lg font-bold text-gray-900">User Details</h3>
+              <button onClick={() => setViewingUser(null)} className="text-gray-500 hover:text-gray-700">
+                <X size={24} />
+              </button>
+            </div>
+            <div className="p-6 space-y-4">
+              {viewingUser.image_url && (
+                <Image src={viewingUser.image_url} alt={viewingUser.name} width={64} height={64} className="w-16 h-16 rounded-full" />
+              )}
+              <div>
+                <p className="text-sm font-medium text-gray-600">Name</p>
+                <p className="text-gray-900">{viewingUser.name || 'N/A'}</p>
+              </div>
+              <div>
+                <p className="text-sm font-medium text-gray-600">Email</p>
+                <div className="flex items-center gap-2">
+                  <Mail size={16} className="text-gray-400" />
+                  <a href={`mailto:${viewingUser.email}`} className="text-emerald-600 hover:underline">
+                    {viewingUser.email}
+                  </a>
                 </div>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+              </div>
+              {viewingUser.phone && (
+                <div>
+                  <p className="text-sm font-medium text-gray-600">Phone</p>
+                  <div className="flex items-center gap-2">
+                    <Phone size={16} className="text-gray-400" />
+                    <a href={`tel:${viewingUser.phone}`} className="text-emerald-600 hover:underline">
+                      {viewingUser.phone}
+                    </a>
+                  </div>
+                </div>
+              )}
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <p className="text-sm font-medium text-gray-600">Role</p>
+                  <p className="text-gray-900 font-semibold">{viewingUser.role || 'user'}</p>
+                </div>
+                <div>
+                  <p className="text-sm font-medium text-gray-600">Status</p>
+                  <p className={`font-semibold ${viewingUser.status === 'active' ? 'text-green-600' : 'text-red-600'}`}>
+                    {viewingUser.status}
+                  </p>
+                </div>
+              </div>
+              <div>
+                <p className="text-sm font-medium text-gray-600">Joined</p>
+                <p className="text-gray-900">{new Date(viewingUser.created_at).toLocaleString()}</p>
+              </div>
+              <div className="pt-4 flex gap-2">
+                <button
+                  onClick={() => {
+                    setViewingUser(null);
+                    setEditingUser(viewingUser);
+                  }}
+                  className="flex-1 bg-emerald-600 text-white px-4 py-2 rounded-lg hover:bg-emerald-700 transition"
+                >
+                  Edit User
+                </button>
+                <button
+                  onClick={() => setViewingUser(null)}
+                  className="flex-1 bg-gray-200 text-gray-900 px-4 py-2 rounded-lg hover:bg-gray-300 transition"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit User Modal */}
+      {editingUser && (
+        <EditUserModal
+          user={editingUser}
+          isLoading={isLoading}
+          onSave={handleEditUser}
+          onClose={() => setEditingUser(null)}
+        />
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {deletingUser && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg shadow-lg max-w-sm w-full">
+            <div className="p-6 border-b border-gray-200">
+              <h3 className="text-lg font-bold text-gray-900">Delete User</h3>
+            </div>
+            <div className="p-6">
+              <p className="text-gray-700 mb-4">
+                Are you sure you want to delete <strong>{deletingUser.name}</strong>? This action cannot be undone.
+              </p>
+            </div>
+            <div className="p-6 border-t border-gray-200 flex gap-3 justify-end">
+              <button
+                onClick={() => setDeletingUser(null)}
+                disabled={isLoading}
+                className="px-4 py-2 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 transition disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => handleDeleteUser(deletingUser)}
+                disabled={isLoading}
+                className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition disabled:bg-red-400"
+              >
+                {isLoading ? 'Deleting...' : 'Delete'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Edit User Modal Component
+function EditUserModal({
+  user,
+  isLoading,
+  onSave,
+  onClose,
+}: {
+  user: User;
+  isLoading: boolean;
+  onSave: (user: User, updates: Partial<User>) => void;
+  onClose: () => void;
+}) {
+  const [name, setName] = useState(user.name || '');
+  const [phone, setPhone] = useState(user.phone || '');
+  const [role, setRole] = useState(user.role || 'user');
+  const [status, setStatus] = useState<'active' | 'blocked'>(user.status);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    onSave(user, { name, role, status } as Partial<User>);
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+      <div className="bg-white rounded-lg shadow-lg max-w-md w-full">
+        <div className="p-6 border-b border-gray-200 flex items-center justify-between">
+          <h3 className="text-lg font-bold text-gray-900">Edit User</h3>
+          <button onClick={onClose} className="text-gray-500 hover:text-gray-700" disabled={isLoading}>
+            <X size={24} />
+          </button>
+        </div>
+        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-900 mb-1">Name</label>
+            <input
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+              disabled={isLoading}
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-900 mb-1">Email (Read-only)</label>
+            <input
+              type="email"
+              value={user.email}
+              disabled
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg bg-gray-50 text-gray-600"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-900 mb-1">Phone</label>
+            <input
+              type="tel"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+              disabled={isLoading}
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-900 mb-1">Role</label>
+              <select
+                value={role}
+                onChange={(e) => setRole(e.target.value)}
+                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+                disabled={isLoading}
+              >
+                <option value="user">User</option>
+                <option value="organizer">Organizer</option>
+                <option value="admin">Admin</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-900 mb-1">Status</label>
+              <select
+                value={status}
+                onChange={(e) => setStatus(e.target.value as 'active' | 'blocked')}
+                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+                disabled={isLoading}
+              >
+                <option value="active">Active</option>
+                <option value="blocked">Blocked</option>
+              </select>
+            </div>
+          </div>
+          <div className="flex gap-3 pt-4">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={isLoading}
+              className="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isLoading}
+              className="flex-1 px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition disabled:bg-emerald-400"
+            >
+              {isLoading ? 'Saving...' : 'Save Changes'}
+            </button>
+          </div>
+        </form>
+      </div>
     </div>
   );
 }
@@ -363,51 +902,56 @@ export default function AdminDashboard() {
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 <div className="bg-white rounded-lg shadow p-6 border border-gray-100">
                   <h3 className="text-lg font-bold text-gray-900 mb-4">Recent Users</h3>
-                  <AdminTable
-                    columns={[
-                      { key: 'name', label: 'Name' },
-                      { key: 'email', label: 'Email' },
-                      { key: 'createdAt', label: 'Joined' },
-                    ]}
-                    data={users.slice(0, 5)}
-                  />
+                  {users.slice(0, 5).length === 0 ? (
+                    <div className="text-center py-8 text-gray-500">
+                      <p>No recent users</p>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {users.slice(0, 5).map((user) => (
+                        <div key={user.id} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                          <div>
+                            <p className="text-sm font-medium text-gray-900">{user.name || 'N/A'}</p>
+                            <p className="text-xs text-gray-600">{user.email}</p>
+                          </div>
+                          <span className="text-xs text-gray-500">{new Date(user.created_at).toLocaleDateString()}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 <div className="bg-white rounded-lg shadow p-6 border border-gray-100">
                   <h3 className="text-lg font-bold text-gray-900 mb-4">Recent Disputes</h3>
-                  <AdminTable
-                    columns={[
-                      { key: 'orderId', label: 'Order' },
-                      { key: 'amount', label: 'Amount' },
-                      { key: 'status', label: 'Status' },
-                    ]}
-                    data={disputes.slice(0, 5)}
-                  />
+                  {disputes.length === 0 ? (
+                    <div className="text-center py-8 text-gray-500">
+                      <p>No recent disputes</p>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {disputes.slice(0, 5).map((dispute) => (
+                        <div key={dispute.id} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                          <div>
+                            <p className="text-sm font-medium text-gray-900">Order {dispute.orderId}</p>
+                            <p className="text-xs text-gray-600">${dispute.amount}</p>
+                          </div>
+                          <span className={`px-3 py-1 rounded-full text-xs font-medium ${
+                            dispute.status === 'resolved'
+                              ? 'bg-green-100 text-green-700'
+                              : 'bg-yellow-100 text-yellow-700'
+                          }`}>
+                            {dispute.status}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
           ) : activeTab === 'users' ? (
-            // Users Tab
-            <div className="bg-white rounded-lg shadow p-6 border border-gray-100">
-              <div className="flex justify-between items-center mb-6">
-                <h3 className="text-lg font-bold text-gray-900">User Management</h3>
-                <button className="flex items-center gap-2 bg-emerald-600 text-white px-4 py-2 rounded-lg hover:bg-emerald-700 transition">
-                  <Plus size={20} />
-                  Add User
-                </button>
-              </div>
-              <AdminTable
-                columns={[
-                  { key: 'name', label: 'Name' },
-                  { key: 'email', label: 'Email' },
-                  { key: 'role', label: 'Role' },
-                  { key: 'status', label: 'Status' },
-                ]}
-                data={users}
-                onEdit={(user) => console.log('Edit', user)}
-                onDelete={(user) => console.log('Delete', user)}
-              />
-            </div>
+            // Users Tab - Using Enhanced User Management
+            <UserManagement users={users} onRefresh={loadData} />
           ) : activeTab === 'events' ? (
             // Events Tab
             <div className="bg-white rounded-lg shadow p-6">
@@ -440,20 +984,48 @@ export default function AdminDashboard() {
             </div>
           ) : activeTab === 'disputes' ? (
             // Disputes Tab
-            <div className="bg-white rounded-lg shadow p-6">
+            <div className="bg-white rounded-lg shadow p-6 border border-gray-100">
               <h3 className="text-lg font-bold text-gray-900 mb-6">Dispute Management</h3>
-              <AdminTable
-                columns={[
-                  { key: 'orderId', label: 'Order ID' },
-                  { key: 'userId', label: 'User' },
-                  { key: 'amount', label: 'Amount' },
-                  { key: 'status', label: 'Status' },
-                  { key: 'createdAt', label: 'Date' },
-                ]}
-                data={disputes}
-                onEdit={(dispute) => console.log('Edit', dispute)}
-                onDelete={(dispute) => console.log('Delete', dispute)}
-              />
+              {disputes.length === 0 ? (
+                <div className="text-center py-12 text-gray-500">
+                  <p>No disputes at this time</p>
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full">
+                    <thead>
+                      <tr className="border-b border-gray-200 bg-gray-50">
+                        <th className="px-6 py-4 text-left text-sm font-semibold text-gray-900">Order ID</th>
+                        <th className="px-6 py-4 text-left text-sm font-semibold text-gray-900">User</th>
+                        <th className="px-6 py-4 text-left text-sm font-semibold text-gray-900">Amount</th>
+                        <th className="px-6 py-4 text-left text-sm font-semibold text-gray-900">Status</th>
+                        <th className="px-6 py-4 text-left text-sm font-semibold text-gray-900">Date</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {disputes.map((dispute) => (
+                        <tr key={dispute.id} className="border-b border-gray-100 hover:bg-gray-50">
+                          <td className="px-6 py-4 text-sm text-gray-900">{dispute.orderId}</td>
+                          <td className="px-6 py-4 text-sm text-gray-700">{dispute.userId}</td>
+                          <td className="px-6 py-4 text-sm text-gray-700">${dispute.amount}</td>
+                          <td className="px-6 py-4 text-sm">
+                            <span className={`px-3 py-1 rounded-full text-xs font-medium ${
+                              dispute.status === 'resolved'
+                                ? 'bg-green-100 text-green-700'
+                                : dispute.status === 'refunded'
+                                ? 'bg-blue-100 text-blue-700'
+                                : 'bg-yellow-100 text-yellow-700'
+                            }`}>
+                              {dispute.status}
+                            </span>
+                          </td>
+                          <td className="px-6 py-4 text-sm text-gray-600">{new Date(dispute.createdAt).toLocaleDateString()}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           ) : activeTab === 'support' ? (
             // Support Tab
