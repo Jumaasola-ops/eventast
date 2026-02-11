@@ -83,6 +83,21 @@ interface Event {
   updated_at: string;
 }
 
+interface Booking {
+  id: string;
+  user_id: string;
+  event_id: string;
+  user_name?: string;
+  user_email?: string;
+  event_title?: string;
+  quantity: number;
+  total_amount: number;
+  status: 'confirmed' | 'pending' | 'cancelled';
+  booking_code: string;
+  created_at: string;
+  updated_at: string;
+}
+
 // Admin API call helper
 async function adminApi<T>(action: string, params?: Record<string, unknown>): Promise<T> {
   const res = await fetch('/api/admin', {
@@ -679,6 +694,574 @@ function EditUserModal({
                 <option value="blocked">Blocked</option>
               </select>
             </div>
+          </div>
+          <div className="flex gap-3 pt-4">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={isLoading}
+              className="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isLoading}
+              className="flex-1 px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition disabled:bg-emerald-400"
+            >
+              {isLoading ? 'Saving...' : 'Save Changes'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+// Booking Management Component
+function BookingManagement({ bookings: initialBookings, onRefresh }: { bookings: Booking[]; onRefresh: () => void }) {
+  const [bookings, setBookings] = useState(initialBookings);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [filterStatus, setFilterStatus] = useState<string>('');
+  const [sortField, setSortField] = useState<'user_name' | 'event_title' | 'total_amount' | 'created_at'>('created_at');
+  const [sortOrder, setSortOrder] = useState<SortOrder>('desc');
+  const [selectedBookings, setSelectedBookings] = useState<Set<string>>(new Set());
+  const [viewingBooking, setViewingBooking] = useState<Booking | null>(null);
+  const [editingBooking, setEditingBooking] = useState<Booking | null>(null);
+  const [deletingBooking, setDeletingBooking] = useState<Booking | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+
+  useEffect(() => {
+    setBookings(initialBookings);
+  }, [initialBookings]);
+
+  const filteredBookings = bookings
+    .filter(b =>
+      (searchTerm === '' ||
+        (b.user_name?.toLowerCase() ?? '').includes(searchTerm.toLowerCase()) ||
+        (b.event_title?.toLowerCase() ?? '').includes(searchTerm.toLowerCase()) ||
+        b.booking_code.toLowerCase().includes(searchTerm.toLowerCase())) &&
+      (filterStatus === '' || b.status === filterStatus)
+    )
+    .sort((a, b) => {
+      let aVal: any = a[sortField];
+      let bVal: any = b[sortField];
+      if (sortField === 'created_at') {
+        aVal = new Date(a.created_at).getTime();
+        bVal = new Date(b.created_at).getTime();
+      }
+      if (sortOrder === 'asc') {
+        return aVal > bVal ? 1 : -1;
+      } else {
+        return aVal < bVal ? 1 : -1;
+      }
+    });
+
+  const handleDeleteBooking = async (booking: Booking) => {
+    setIsLoading(true);
+    try {
+      await adminApi('deleteBooking', { id: booking.id });
+      setDeletingBooking(null);
+      onRefresh();
+    } catch {
+      alert('Failed to delete booking');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleBulkDelete = async () => {
+    if (selectedBookings.size === 0) return;
+    if (!confirm(`Cancel ${selectedBookings.size} bookings?`)) return;
+
+    setIsLoading(true);
+    try {
+      for (const bookingId of selectedBookings) {
+        await adminApi('deleteBooking', { id: bookingId });
+      }
+      setSelectedBookings(new Set());
+      onRefresh();
+    } catch {
+      alert('Failed to cancel some bookings');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleSelectAll = () => {
+    if (selectedBookings.size === filteredBookings.length) {
+      setSelectedBookings(new Set());
+    } else {
+      setSelectedBookings(new Set(filteredBookings.map(b => b.id)));
+    }
+  };
+
+  const toggleSelectBooking = (bookingId: string) => {
+    const newSet = new Set(selectedBookings);
+    if (newSet.has(bookingId)) {
+      newSet.delete(bookingId);
+    } else {
+      newSet.add(bookingId);
+    }
+    setSelectedBookings(newSet);
+  };
+
+  const exportToCSV = () => {
+    const headers = ['Booking Code', 'User', 'Email', 'Event', 'Quantity', 'Amount', 'Status', 'Booked Date'];
+    const rows = filteredBookings.map(b => [
+      b.booking_code,
+      b.user_name || 'N/A',
+      b.user_email || 'N/A',
+      b.event_title || 'N/A',
+      b.quantity,
+      `KES ${b.total_amount}`,
+      b.status,
+      new Date(b.created_at).toLocaleDateString(),
+    ]);
+
+    const csv = [headers, ...rows].map(r => r.map(v => `"${v}"`).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `bookings-${new Date().toISOString().split('T')[0]}.csv`;
+    a.click();
+  };
+
+  const totalRevenue = filteredBookings
+    .filter(b => b.status === 'confirmed')
+    .reduce((sum, b) => sum + b.total_amount, 0);
+
+  const confirmedCount = filteredBookings.filter(b => b.status === 'confirmed').length;
+  const pendingCount = filteredBookings.filter(b => b.status === 'pending').length;
+
+  return (
+    <div className="space-y-6">
+      {/* Stats Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div className="bg-white rounded-lg shadow p-4 border border-gray-100">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-gray-600">Total Bookings</p>
+              <p className="text-2xl font-bold text-gray-900">{bookings.length}</p>
+            </div>
+            <Ticket className="text-blue-500" size={32} />
+          </div>
+        </div>
+        <div className="bg-white rounded-lg shadow p-4 border border-gray-100">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-gray-600">Confirmed</p>
+              <p className="text-2xl font-bold text-green-600">{confirmedCount}</p>
+            </div>
+            <CheckCircle className="text-green-500" size={32} />
+          </div>
+        </div>
+        <div className="bg-white rounded-lg shadow p-4 border border-gray-100">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-gray-600">Pending</p>
+              <p className="text-2xl font-bold text-yellow-600">{pendingCount}</p>
+            </div>
+            <Clock className="text-yellow-500" size={32} />
+          </div>
+        </div>
+        <div className="bg-white rounded-lg shadow p-4 border border-gray-100">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-gray-600">Revenue</p>
+              <p className="text-2xl font-bold text-purple-600">KES {totalRevenue.toLocaleString()}</p>
+            </div>
+            <DollarSign className="text-purple-500" size={32} />
+          </div>
+        </div>
+      </div>
+
+      {/* Toolbar */}
+      <div className="bg-white rounded-lg shadow p-6 border border-gray-100">
+        <div className="space-y-4">
+          {/* Search and Actions */}
+          <div className="flex flex-col lg:flex-row gap-4 items-start lg:items-center justify-between">
+            <div className="flex-1 relative">
+              <Search className="absolute left-3 top-3 text-gray-400" size={20} />
+              <input
+                type="text"
+                placeholder="Search by user, event, or booking code..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+              />
+            </div>
+            <div className="flex gap-2">
+              <button
+                onClick={exportToCSV}
+                className="flex items-center gap-2 px-4 py-2 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 transition"
+              >
+                <Download size={20} />
+                Export
+              </button>
+              {selectedBookings.size > 0 && (
+                <button
+                  onClick={handleBulkDelete}
+                  disabled={isLoading}
+                  className="flex items-center gap-2 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition disabled:bg-red-400"
+                >
+                  <Trash2 size={20} />
+                  Cancel ({selectedBookings.size})
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Filters */}
+          <div className="flex flex-col lg:flex-row gap-3 items-start lg:items-center">
+            <div className="flex items-center gap-2 text-gray-600">
+              <Filter size={20} />
+              <span className="text-sm font-medium">Filters:</span>
+            </div>
+            <select
+              value={filterStatus}
+              onChange={(e) => setFilterStatus(e.target.value)}
+              className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent text-sm"
+            >
+              <option value="">All Status</option>
+              <option value="confirmed">Confirmed</option>
+              <option value="pending">Pending</option>
+              <option value="cancelled">Cancelled</option>
+            </select>
+            {(searchTerm || filterStatus) && (
+              <button
+                onClick={() => {
+                  setSearchTerm('');
+                  setFilterStatus('');
+                }}
+                className="text-sm text-emerald-600 hover:text-emerald-700 font-medium"
+              >
+                Clear Filters
+              </button>
+            )}
+          </div>
+
+          {/* Results Info */}
+          <div className="text-sm text-gray-600">
+            Showing {filteredBookings.length} of {bookings.length} bookings
+          </div>
+        </div>
+      </div>
+
+      {/* Bookings Table */}
+      <div className="bg-white rounded-lg shadow border border-gray-100 overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full">
+            <thead>
+              <tr className="border-b border-gray-200 bg-gray-50">
+                <th className="px-6 py-4">
+                  <input
+                    type="checkbox"
+                    checked={selectedBookings.size === filteredBookings.length && filteredBookings.length > 0}
+                    onChange={handleSelectAll}
+                    className="rounded border-gray-300"
+                  />
+                </th>
+                {['Booking Code', 'User', 'Event', 'Quantity', 'Amount', 'Status', 'Date', 'Actions'].map(header => (
+                  <th key={header} className="px-6 py-4 text-left text-sm font-semibold text-gray-900">
+                    <button
+                      onClick={() => {
+                        if (header === 'User') setSortField('user_name');
+                        else if (header === 'Event') setSortField('event_title');
+                        else if (header === 'Amount') setSortField('total_amount');
+                        else if (header === 'Date') setSortField('created_at');
+                        else return;
+                        setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc');
+                      }}
+                      className="hover:text-emerald-600"
+                    >
+                      {header}
+                    </button>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {filteredBookings.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="px-6 py-12 text-center text-gray-500">
+                    No bookings found
+                  </td>
+                </tr>
+              ) : (
+                filteredBookings.map(booking => (
+                  <tr key={booking.id} className="border-b border-gray-100 hover:bg-gray-50">
+                    <td className="px-6 py-4">
+                      <input
+                        type="checkbox"
+                        checked={selectedBookings.has(booking.id)}
+                        onChange={() => toggleSelectBooking(booking.id)}
+                        className="rounded border-gray-300"
+                      />
+                    </td>
+                    <td className="px-6 py-4 text-sm font-medium text-gray-900">{booking.booking_code}</td>
+                    <td className="px-6 py-4 text-sm text-gray-700">{booking.user_name || 'N/A'}</td>
+                    <td className="px-6 py-4 text-sm text-gray-700">{booking.event_title || 'N/A'}</td>
+                    <td className="px-6 py-4 text-sm text-gray-700 font-medium">{booking.quantity}</td>
+                    <td className="px-6 py-4 text-sm text-gray-700 font-semibold">KES {booking.total_amount.toLocaleString()}</td>
+                    <td className="px-6 py-4 text-sm">
+                      <span className={`px-3 py-1 rounded-full text-xs font-medium ${
+                        booking.status === 'confirmed'
+                          ? 'bg-green-100 text-green-700'
+                          : booking.status === 'pending'
+                          ? 'bg-yellow-100 text-yellow-700'
+                          : 'bg-red-100 text-red-700'
+                      }`}>
+                        {booking.status}
+                      </span>
+                    </td>
+                    <td className="px-6 py-4 text-sm text-gray-600">
+                      {new Date(booking.created_at).toLocaleDateString()}
+                    </td>
+                    <td className="px-6 py-4 text-sm">
+                      <div className="flex gap-2">
+                        <button
+                          onClick={() => setViewingBooking(booking)}
+                          className="p-2 text-blue-600 hover:bg-blue-50 rounded transition"
+                          title="View details"
+                        >
+                          <Eye size={16} />
+                        </button>
+                        <button
+                          onClick={() => setEditingBooking(booking)}
+                          className="p-2 text-emerald-600 hover:bg-emerald-50 rounded transition"
+                          title="Edit booking"
+                        >
+                          <Edit2 size={16} />
+                        </button>
+                        <button
+                          onClick={() => setDeletingBooking(booking)}
+                          className="p-2 text-red-600 hover:bg-red-50 rounded transition"
+                          title="Cancel booking"
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* View Booking Modal */}
+      {viewingBooking && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg shadow-lg max-w-md w-full max-h-[90vh] overflow-y-auto">
+            <div className="p-6 border-b border-gray-200 flex items-center justify-between sticky top-0 bg-white">
+              <h3 className="text-lg font-bold text-gray-900">Booking Details</h3>
+              <button onClick={() => setViewingBooking(null)} className="text-gray-500 hover:text-gray-700">
+                <X size={24} />
+              </button>
+            </div>
+            <div className="p-6 space-y-4">
+              <div>
+                <p className="text-sm font-medium text-gray-600">Booking Code</p>
+                <p className="text-gray-900 font-bold">{viewingBooking.booking_code}</p>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <p className="text-sm font-medium text-gray-600">User</p>
+                  <p className="text-gray-900">{viewingBooking.user_name || 'N/A'}</p>
+                </div>
+                <div>
+                  <p className="text-sm font-medium text-gray-600">Email</p>
+                  <p className="text-gray-900 text-sm">{viewingBooking.user_email || 'N/A'}</p>
+                </div>
+              </div>
+              <div>
+                <p className="text-sm font-medium text-gray-600">Event</p>
+                <p className="text-gray-900">{viewingBooking.event_title || 'N/A'}</p>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <p className="text-sm font-medium text-gray-600">Quantity</p>
+                  <p className="text-gray-900 font-semibold">{viewingBooking.quantity}</p>
+                </div>
+                <div>
+                  <p className="text-sm font-medium text-gray-600">Total Amount</p>
+                  <p className="text-gray-900 font-semibold">KES {viewingBooking.total_amount.toLocaleString()}</p>
+                </div>
+              </div>
+              <div>
+                <p className="text-sm font-medium text-gray-600">Status</p>
+                <p className={`font-semibold ${
+                  viewingBooking.status === 'confirmed' ? 'text-green-600' :
+                  viewingBooking.status === 'pending' ? 'text-yellow-600' : 'text-red-600'
+                }`}>
+                  {viewingBooking.status.charAt(0).toUpperCase() + viewingBooking.status.slice(1)}
+                </p>
+              </div>
+              <div>
+                <p className="text-sm font-medium text-gray-600">Booked Date</p>
+                <p className="text-gray-900">{new Date(viewingBooking.created_at).toLocaleString()}</p>
+              </div>
+              <div className="pt-4 flex gap-2">
+                <button
+                  onClick={() => {
+                    setViewingBooking(null);
+                    setEditingBooking(viewingBooking);
+                  }}
+                  className="flex-1 bg-emerald-600 text-white px-4 py-2 rounded-lg hover:bg-emerald-700 transition"
+                >
+                  Edit Booking
+                </button>
+                <button
+                  onClick={() => setViewingBooking(null)}
+                  className="flex-1 bg-gray-200 text-gray-900 px-4 py-2 rounded-lg hover:bg-gray-300 transition"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Booking Modal */}
+      {editingBooking && (
+        <EditBookingModal
+          booking={editingBooking}
+          isLoading={isLoading}
+          onSave={() => {
+            setEditingBooking(null);
+            onRefresh();
+          }}
+          onClose={() => setEditingBooking(null)}
+        />
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {deletingBooking && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg shadow-lg max-w-sm w-full">
+            <div className="p-6 border-b border-gray-200">
+              <h3 className="text-lg font-bold text-gray-900">Cancel Booking</h3>
+            </div>
+            <div className="p-6">
+              <p className="text-gray-700 mb-4">
+                Are you sure you want to cancel booking <strong>{deletingBooking.booking_code}</strong>? This action cannot be undone.
+              </p>
+            </div>
+            <div className="p-6 border-t border-gray-200 flex gap-3 justify-end">
+              <button
+                onClick={() => setDeletingBooking(null)}
+                disabled={isLoading}
+                className="px-4 py-2 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 transition disabled:opacity-50"
+              >
+                Keep Booking
+              </button>
+              <button
+                onClick={() => handleDeleteBooking(deletingBooking)}
+                disabled={isLoading}
+                className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition disabled:bg-red-400"
+              >
+                {isLoading ? 'Cancelling...' : 'Cancel Booking'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Edit Booking Modal Component
+function EditBookingModal({
+  booking,
+  isLoading,
+  onSave,
+  onClose,
+}: {
+  booking: Booking;
+  isLoading: boolean;
+  onSave: () => void;
+  onClose: () => void;
+}) {
+  const [quantity, setQuantity] = useState(booking.quantity.toString());
+  const [status, setStatus] = useState<'confirmed' | 'pending' | 'cancelled'>(booking.status);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!quantity || parseInt(quantity) < 1) {
+      alert('Quantity must be at least 1');
+      return;
+    }
+
+    // Here you would call the API to update the booking
+    // For now, just close the modal as a placeholder
+    onSave();
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+      <div className="bg-white rounded-lg shadow-lg max-w-md w-full">
+        <div className="p-6 border-b border-gray-200 flex items-center justify-between">
+          <h3 className="text-lg font-bold text-gray-900">Edit Booking</h3>
+          <button onClick={onClose} className="text-gray-500 hover:text-gray-700" disabled={isLoading}>
+            <X size={24} />
+          </button>
+        </div>
+        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-900 mb-1">Booking Code (Read-only)</label>
+            <input
+              type="text"
+              value={booking.booking_code}
+              disabled
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg bg-gray-50 text-gray-600"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-900 mb-1">User (Read-only)</label>
+            <input
+              type="text"
+              value={booking.user_name || 'N/A'}
+              disabled
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg bg-gray-50 text-gray-600"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-900 mb-1">Event (Read-only)</label>
+            <input
+              type="text"
+              value={booking.event_title || 'N/A'}
+              disabled
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg bg-gray-50 text-gray-600"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-900 mb-1">Quantity</label>
+            <input
+              type="number"
+              value={quantity}
+              onChange={(e) => setQuantity(e.target.value)}
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+              disabled={isLoading}
+              min="1"
+              required
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-900 mb-1">Status</label>
+            <select
+              value={status}
+              onChange={(e) => setStatus(e.target.value as 'confirmed' | 'pending' | 'cancelled')}
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+              disabled={isLoading}
+            >
+              <option value="confirmed">Confirmed</option>
+              <option value="pending">Pending</option>
+              <option value="cancelled">Cancelled</option>
+            </select>
           </div>
           <div className="flex gap-3 pt-4">
             <button
@@ -1439,6 +2022,7 @@ export default function AdminDashboard() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [users, setUsers] = useState<User[]>([]);
   const [events, setEvents] = useState<Event[]>([]);
+  const [bookings, setBookings] = useState<Booking[]>([]);
   const [disputes] = useState<Dispute[]>([]);
   const [stats, setStats] = useState({
     totalUsers: 0,
@@ -1456,13 +2040,14 @@ export default function AdminDashboard() {
   async function loadData() {
     setLoading(true);
     try {
-      const [usersRes, statsRes, eventsRes] = await Promise.allSettled([
+      const [usersRes, statsRes, eventsRes, bookingsRes] = await Promise.allSettled([
         adminApi<{ users: User[] }>('listUsers').catch(() => ({ users: [] })),
         adminApi<any>('platformAnalytics').catch(() => ({
           totals: { bookings: 0, revenue: 0 },
           bookingsByCategory: [],
         })),
         adminApi<{ events: Event[] }>('listEvents').catch(() => ({ events: [] })),
+        adminApi<{ bookings: Booking[] }>('listBookings').catch(() => ({ bookings: [] })),
       ]);
 
       if (usersRes.status === 'fulfilled') {
@@ -1473,12 +2058,16 @@ export default function AdminDashboard() {
         setEvents(eventsRes.value.events || []);
       }
 
+      if (bookingsRes.status === 'fulfilled') {
+        setBookings(bookingsRes.value.bookings || []);
+      }
+
       if (statsRes.status === 'fulfilled') {
         const data = statsRes.value;
         setStats({
           totalUsers: usersRes.status === 'fulfilled' ? (usersRes.value.users || []).length : 0,
           totalEvents: eventsRes.status === 'fulfilled' ? (eventsRes.value.events || []).length : 0,
-          totalBookings: data?.totals?.bookings || 0,
+          totalBookings: bookingsRes.status === 'fulfilled' ? (bookingsRes.value.bookings || []).length : 0,
           totalRevenue: data?.totals?.revenue || 0,
         });
       }
@@ -1633,12 +2222,7 @@ export default function AdminDashboard() {
             <EventManagement events={events} onRefresh={loadData} />
           ) : activeTab === 'bookings' ? (
             // Bookings Tab
-            <div className="bg-white rounded-lg shadow p-6">
-              <h3 className="text-lg font-bold text-gray-900 mb-6">Booking Management</h3>
-              <div className="text-center py-12 text-gray-500">
-                <p>Booking analytics coming soon</p>
-              </div>
-            </div>
+            <BookingManagement bookings={bookings} onRefresh={loadData} />
           ) : activeTab === 'payments' ? (
             // Payments Tab
             <div className="bg-white rounded-lg shadow p-6">
