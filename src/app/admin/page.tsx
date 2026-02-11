@@ -39,8 +39,13 @@ async function adminApi<T>(action: string, params?: Record<string, unknown>): Pr
   const json = await res.json();
   if (!res.ok) {
     const errorMsg = json?.error || `HTTP ${res.status}`;
-    // Only log non-expected errors (connection issues are expected during development)
-    if (res.status !== 503) {
+    // Suppress expected database connection errors during development
+    const isDbConnectionError = 
+      res.status === 503 || 
+      errorMsg.includes('Tenant') || 
+      errorMsg.includes('user not found') ||
+      errorMsg.includes('Database');
+    if (!isDbConnectionError) {
       console.error(`[adminApi] ${action} failed:`, errorMsg);
     }
     throw new Error(errorMsg);

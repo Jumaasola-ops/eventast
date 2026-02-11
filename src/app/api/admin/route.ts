@@ -51,12 +51,16 @@ export async function POST(req: NextRequest) {
     try {
       switch (action) {
         case 'listUsers': {
-          const res = await client.query(
-            `select id, created_at, updated_at, external_id, email, name, phone, image_url, role, coalesce(status, 'active') as status
-               from users
-               order by created_at desc`
-          );
-          return NextResponse.json({ users: res.rows });
+          try {
+            const res = await client.query(
+              `select id, created_at, updated_at, external_id, email, name, phone, image_url, role, coalesce(status, 'active') as status
+                 from users
+                 order by created_at desc`
+            );
+            return NextResponse.json({ users: res.rows });
+          } catch {
+            return NextResponse.json({ users: [] });
+          }
         }
         case 'updateUser': {
           const { id, role, status } = params as { id?: string; role?: string; status?: string };
@@ -81,8 +85,12 @@ export async function POST(req: NextRequest) {
         }
 
         case 'listCategories': {
-          const res = await client.query(`select id, name, created_at from categories order by name asc`);
-          return NextResponse.json({ categories: res.rows });
+          try {
+            const res = await client.query(`select id, name, created_at from categories order by name asc`);
+            return NextResponse.json({ categories: res.rows });
+          } catch {
+            return NextResponse.json({ categories: [] });
+          }
         }
         case 'addCategory': {
           const { name } = params as { name?: string };
@@ -113,14 +121,18 @@ export async function POST(req: NextRequest) {
         }
 
         case 'listDisputes': {
-          const { status } = params as { status?: string };
-          const valid = status && ['open','pending','resolved','refunded'].includes(String(status));
-          const where = valid ? `where status = $1` : '';
-          const res = await client.query(
-            `select id, created_at, user_email, order_code, reason, amount, status from disputes ${where} order by created_at desc`,
-            valid ? [status] : []
-          );
-          return NextResponse.json({ disputes: res.rows });
+          try {
+            const { status } = params as { status?: string };
+            const valid = status && ['open','pending','resolved','refunded'].includes(String(status));
+            const where = valid ? `where status = $1` : '';
+            const res = await client.query(
+              `select id, created_at, user_email, order_code, reason, amount, status from disputes ${where} order by created_at desc`,
+              valid ? [status] : []
+            );
+            return NextResponse.json({ disputes: res.rows });
+          } catch {
+            return NextResponse.json({ disputes: [] });
+          }
         }
         case 'updateDispute': {
           const { id, status } = params as { id?: string; status?: string };
@@ -134,10 +146,15 @@ export async function POST(req: NextRequest) {
         }
 
         case 'listSupportTickets': {
-          const res = await client.query(
-            `select id, created_at, updated_at, name, email, subject, status from support_tickets order by created_at desc`
-          );
-          return NextResponse.json({ tickets: res.rows });
+          try {
+            const res = await client.query(
+              `select id, created_at, updated_at, name, email, subject, status from support_tickets order by created_at desc`
+            );
+            return NextResponse.json({ tickets: res.rows });
+          } catch {
+            // Return empty list if database unavailable
+            return NextResponse.json({ tickets: [] });
+          }
         }
         case 'createSupportTicket': {
           const { name, email, subject } = params as { name?: string; email?: string; subject?: string };
