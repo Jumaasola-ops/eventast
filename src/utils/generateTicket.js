@@ -1,6 +1,7 @@
 // src/utils/generateTicket.js (ES module)
 import fs from 'fs'
 import { promises as fsPromises } from 'fs'
+import path from 'path'
 import QRCode from 'qrcode'
 import { PDFDocument, rgb } from 'pdf-lib'
 
@@ -383,10 +384,23 @@ export default async function generateTicket(data) {
     color: mediumGray,
   })
 
-  // Save output
+  // Save output with secure path handling
   const outputDir = './generated'
   await fsPromises.mkdir(outputDir, { recursive: true })
-  const outputPath = `${outputDir}/ticket_${ticketId}.pdf`
+  
+  // Sanitize ticketId to prevent path traversal attacks
+  // Allow only alphanumeric characters, hyphens, and underscores
+  const sanitizedTicketId = String(ticketId).replace(/[^a-zA-Z0-9_-]/g, '_')
+  
+  // Resolve paths to absolute and validate base directory
+  const baseDir = path.resolve(outputDir)
+  const fileName = `ticket_${sanitizedTicketId}.pdf`
+  const outputPath = path.resolve(baseDir, fileName)
+  
+  // Security check: ensure the resolved path is within the base directory
+  if (!outputPath.startsWith(baseDir)) {
+    throw new Error('Invalid file path: attempted path traversal detected')
+  }
 
   const pdfBytes = await pdf.save()
   fs.writeFileSync(outputPath, pdfBytes)
