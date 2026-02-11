@@ -26,6 +26,8 @@ import {
   Phone,
   Shield,
   Lock,
+  MapPin,
+  Ticket,
 } from 'lucide-react';
 import Image from 'next/image';
 
@@ -61,6 +63,24 @@ interface Dispute {
   amount: number;
   status: 'open' | 'resolved' | 'refunded';
   createdAt: string;
+}
+
+interface Event {
+  id: string;
+  title: string;
+  description?: string;
+  category_id?: string;
+  organizer_id?: string;
+  start_date: string;
+  end_date: string;
+  location?: string;
+  image_url?: string;
+  ticket_price?: number;
+  capacity?: number;
+  bookings_count?: number;
+  status: 'draft' | 'published' | 'cancelled';
+  created_at: string;
+  updated_at: string;
 }
 
 // Admin API call helper
@@ -683,6 +703,656 @@ function EditUserModal({
   );
 }
 
+// Event Management Component
+function EventManagement({ events: initialEvents, onRefresh }: { events: Event[]; onRefresh: () => void }) {
+  const [events, setEvents] = useState(initialEvents);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [filterStatus, setFilterStatus] = useState<string>('');
+  const [sortField, setSortField] = useState<'title' | 'start_date' | 'created_at'> ('start_date');
+  const [sortOrder, setSortOrder] = useState<SortOrder>('asc');
+  const [selectedEvents, setSelectedEvents] = useState<Set<string>>(new Set());
+  const [editingEvent, setEditingEvent] = useState<Event | null>(null);
+  const [viewingEvent, setViewingEvent] = useState<Event | null>(null);
+  const [deletingEvent, setDeletingEvent] = useState<Event | null>(null);
+  const [creatingEvent, setCreatingEvent] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+
+  useEffect(() => {
+    setEvents(initialEvents);
+  }, [initialEvents]);
+
+  const filteredEvents = events
+    .filter(e =>
+      (searchTerm === '' ||
+        e.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (e.location?.toLowerCase() ?? '').includes(searchTerm.toLowerCase())) &&
+      (filterStatus === '' || e.status === filterStatus)
+    )
+    .sort((a, b) => {
+      let aVal: any = a[sortField];
+      let bVal: any = b[sortField];
+      const direction = sortOrder === 'asc' ? 1 : -1;
+      if (typeof aVal === 'string' && typeof bVal === 'string') {
+        return aVal.localeCompare(bVal) * direction;
+      }
+      return ((aVal > bVal ? 1 : -1) * direction);
+    });
+
+  const handleDeleteEvent = async (event: Event) => {
+    setIsLoading(true);
+    try {
+      await adminApi('deleteEvent', { id: event.id });
+      setDeletingEvent(null);
+      onRefresh();
+    } catch {
+      alert('Failed to delete event');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleBulkDelete = async () => {
+    if (selectedEvents.size === 0) return;
+    if (!confirm(`Delete ${selectedEvents.size} events?`)) return;
+
+    setIsLoading(true);
+    try {
+      for (const eventId of selectedEvents) {
+        await adminApi('deleteEvent', { id: eventId });
+      }
+      setSelectedEvents(new Set());
+      onRefresh();
+    } catch {
+      alert('Failed to delete some events');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleSelectAll = () => {
+    if (selectedEvents.size === filteredEvents.length) {
+      setSelectedEvents(new Set());
+    } else {
+      setSelectedEvents(new Set(filteredEvents.map(e => e.id)));
+    }
+  };
+
+  const toggleSelectEvent = (eventId: string) => {
+    const newSet = new Set(selectedEvents);
+    if (newSet.has(eventId)) {
+      newSet.delete(eventId);
+    } else {
+      newSet.add(eventId);
+    }
+    setSelectedEvents(newSet);
+  };
+
+  const exportToCSV = () => {
+    const headers = ['ID', 'Title', 'Location', 'Start Date', 'End Date', 'Status', 'Capacity', 'Bookings', 'Price', 'Created'];
+    const rows = filteredEvents.map(e => [
+      e.id,
+      e.title,
+      e.location || 'N/A',
+      new Date(e.start_date).toLocaleDateString(),
+      new Date(e.end_date).toLocaleDateString(),
+      e.status,
+      e.capacity || '∞',
+      e.bookings_count || 0,
+      `$${e.ticket_price || 'Free'}`,
+      new Date(e.created_at).toLocaleDateString(),
+    ]);
+
+    const csv = [headers, ...rows].map(r => r.map(v => `"${v}"`).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `events-${new Date().toISOString().split('T')[0]}.csv`;
+    a.click();
+  };
+
+  const totalTicketRevenue = filteredEvents.reduce((sum, e) => sum + ((e.ticket_price ?? 0) * (e.bookings_count ?? 0)), 0);
+
+  return (
+    <div className="space-y-6">
+      {/* Stats Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div className="bg-white rounded-lg shadow p-4 border border-gray-100">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-gray-600">Total Events</p>
+              <p className="text-2xl font-bold text-gray-900">{events.length}</p>
+            </div>
+            <Calendar className="text-blue-500" size={32} />
+          </div>
+        </div>
+        <div className="bg-white rounded-lg shadow p-4 border border-gray-100">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-gray-600">Published</p>
+              <p className="text-2xl font-bold text-green-600">{events.filter(e => e.status === 'published').length}</p>
+            </div>
+            <CheckCircle className="text-green-500" size={32} />
+          </div>
+        </div>
+        <div className="bg-white rounded-lg shadow p-4 border border-gray-100">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-gray-600">Total Bookings</p>
+              <p className="text-2xl font-bold text-emerald-600">{filteredEvents.reduce((sum, e) => sum + (e.bookings_count ?? 0), 0)}</p>
+            </div>
+            <Ticket className="text-emerald-500" size={32} />
+          </div>
+        </div>
+        <div className="bg-white rounded-lg shadow p-4 border border-gray-100">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-gray-600">Revenue</p>
+              <p className="text-2xl font-bold text-purple-600">KES {(totalTicketRevenue).toLocaleString()}</p>
+            </div>
+            <DollarSign className="text-purple-500" size={32} />
+          </div>
+        </div>
+      </div>
+
+      {/* Toolbar */}
+      <div className="bg-white rounded-lg shadow p-6 border border-gray-100">
+        <div className="space-y-4">
+          {/* Search and Actions */}
+          <div className="flex flex-col lg:flex-row gap-4 items-start lg:items-center justify-between">
+            <div className="flex-1 relative">
+              <Search className="absolute left-3 top-3 text-gray-400" size={20} />
+              <input
+                type="text"
+                placeholder="Search by title or location..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+              />
+            </div>
+            <div className="flex gap-2">
+              <button
+                onClick={exportToCSV}
+                className="flex items-center gap-2 px-4 py-2 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 transition"
+              >
+                <Download size={20} />
+                Export
+              </button>
+              <button
+                onClick={() => setCreatingEvent(true)}
+                className="flex items-center gap-2 px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition"
+              >
+                <Plus size={20} />
+                New Event
+              </button>
+              {selectedEvents.size > 0 && (
+                <button
+                  onClick={handleBulkDelete}
+                  disabled={isLoading}
+                  className="flex items-center gap-2 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition disabled:bg-red-400"
+                >
+                  <Trash2 size={20} />
+                  Delete ({selectedEvents.size})
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Filters */}
+          <div className="flex flex-col lg:flex-row gap-3 items-start lg:items-center">
+            <div className="flex items-center gap-2 text-gray-600">
+              <Filter size={20} />
+              <span className="text-sm font-medium">Filters:</span>
+            </div>
+            <select
+              value={filterStatus}
+              onChange={(e) => setFilterStatus(e.target.value)}
+              className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent text-sm"
+            >
+              <option value="">All Status</option>
+              <option value="draft">Draft</option>
+              <option value="published">Published</option>
+              <option value="cancelled">Cancelled</option>
+            </select>
+            {(searchTerm || filterStatus) && (
+              <button
+                onClick={() => {
+                  setSearchTerm('');
+                  setFilterStatus('');
+                }}
+                className="text-sm text-emerald-600 hover:text-emerald-700 font-medium"
+              >
+                Clear Filters
+              </button>
+            )}
+          </div>
+
+          {/* Results Info */}
+          <div className="text-sm text-gray-600">
+            Showing {filteredEvents.length} of {events.length} events
+          </div>
+        </div>
+      </div>
+
+      {/* Events Table */}
+      <div className="bg-white rounded-lg shadow border border-gray-100 overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full">
+            <thead>
+              <tr className="border-b border-gray-200 bg-gray-50">
+                <th className="px-6 py-4">
+                  <input
+                    type="checkbox"
+                    checked={selectedEvents.size === filteredEvents.length && filteredEvents.length > 0}
+                    onChange={handleSelectAll}
+                    className="rounded border-gray-300"
+                  />
+                </th>
+                {['Title', 'Location', 'Start Date', 'Status', 'Bookings', 'Actions'].map(header => (
+                  <th key={header} className="px-6 py-4 text-left text-sm font-semibold text-gray-900">
+                    <button
+                      onClick={() => {
+                        if (header === 'Title') setSortField('title');
+                        else if (header === 'Start Date') setSortField('start_date');
+                        else return;
+                        setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc');
+                      }}
+                      className="hover:text-emerald-600"
+                    >
+                      {header}
+                    </button>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {filteredEvents.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-6 py-12 text-center text-gray-500">
+                    No events found
+                  </td>
+                </tr>
+              ) : (
+                filteredEvents.map(event => (
+                  <tr key={event.id} className="border-b border-gray-100 hover:bg-gray-50">
+                    <td className="px-6 py-4">
+                      <input
+                        type="checkbox"
+                        checked={selectedEvents.has(event.id)}
+                        onChange={() => toggleSelectEvent(event.id)}
+                        className="rounded border-gray-300"
+                      />
+                    </td>
+                    <td className="px-6 py-4 text-sm font-medium text-gray-900">{event.title}</td>
+                    <td className="px-6 py-4 text-sm text-gray-700">{event.location || 'Online'}</td>
+                    <td className="px-6 py-4 text-sm text-gray-600">
+                      {new Date(event.start_date).toLocaleDateString()}
+                    </td>
+                    <td className="px-6 py-4 text-sm">
+                      <span className={`px-3 py-1 rounded-full text-xs font-medium ${
+                        event.status === 'published'
+                          ? 'bg-green-100 text-green-700'
+                          : event.status === 'draft'
+                          ? 'bg-blue-100 text-blue-700'
+                          : 'bg-red-100 text-red-700'
+                      }`}>
+                        {event.status}
+                      </span>
+                    </td>
+                    <td className="px-6 py-4 text-sm text-gray-700">
+                      {event.bookings_count || 0} / {event.capacity || '∞'}
+                    </td>
+                    <td className="px-6 py-4 text-sm">
+                      <div className="flex gap-2">
+                        <button
+                          onClick={() => setViewingEvent(event)}
+                          className="p-2 text-blue-600 hover:bg-blue-50 rounded transition"
+                          title="View details"
+                        >
+                          <Eye size={16} />
+                        </button>
+                        <button
+                          onClick={() => setEditingEvent(event)}
+                          className="p-2 text-emerald-600 hover:bg-emerald-50 rounded transition"
+                          title="Edit event"
+                        >
+                          <Edit2 size={16} />
+                        </button>
+                        <button
+                          onClick={() => setDeletingEvent(event)}
+                          className="p-2 text-red-600 hover:bg-red-50 rounded transition"
+                          title="Delete event"
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* View Event Modal */}
+      {viewingEvent && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg shadow-lg max-w-md w-full max-h-[90vh] overflow-y-auto">
+            <div className="p-6 border-b border-gray-200 flex items-center justify-between sticky top-0 bg-white">
+              <h3 className="text-lg font-bold text-gray-900">Event Details</h3>
+              <button onClick={() => setViewingEvent(null)} className="text-gray-500 hover:text-gray-700">
+                <X size={24} />
+              </button>
+            </div>
+            <div className="p-6 space-y-4">
+              {viewingEvent.image_url && (
+                <Image src={viewingEvent.image_url} alt={viewingEvent.title} width={400} height={200} className="w-full h-40 object-cover rounded-lg" />
+              )}
+              <div>
+                <p className="text-sm font-medium text-gray-600">Title</p>
+                <p className="text-gray-900 font-bold">{viewingEvent.title}</p>
+              </div>
+              {viewingEvent.description && (
+                <div>
+                  <p className="text-sm font-medium text-gray-600">Description</p>
+                  <p className="text-gray-700 text-sm">{viewingEvent.description}</p>
+                </div>
+              )}
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <p className="text-sm font-medium text-gray-600">Start</p>
+                  <p className="text-gray-900">{new Date(viewingEvent.start_date).toLocaleString()}</p>
+                </div>
+                <div>
+                  <p className="text-sm font-medium text-gray-600">End</p>
+                  <p className="text-gray-900">{new Date(viewingEvent.end_date).toLocaleString()}</p>
+                </div>
+              </div>
+              {viewingEvent.location && (
+                <div>
+                  <p className="text-sm font-medium text-gray-600 flex items-center gap-2">
+                    <MapPin size={16} /> Location
+                  </p>
+                  <p className="text-gray-700">{viewingEvent.location}</p>
+                </div>
+              )}
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <p className="text-sm font-medium text-gray-600">Capacity</p>
+                  <p className="text-gray-900 font-semibold">{viewingEvent.capacity || '∞'}</p>
+                </div>
+                <div>
+                  <p className="text-sm font-medium text-gray-600">Bookings</p>
+                  <p className="text-gray-900 font-semibold">{viewingEvent.bookings_count || 0}</p>
+                </div>
+              </div>
+              {viewingEvent.ticket_price !== null && viewingEvent.ticket_price !== undefined && (
+                <div>
+                  <p className="text-sm font-medium text-gray-600">Ticket Price</p>
+                  <p className="text-gray-900 font-semibold">${viewingEvent.ticket_price}</p>
+                </div>
+              )}
+              <div>
+                <p className="text-sm font-medium text-gray-600">Status</p>
+                <p className={`font-semibold ${
+                  viewingEvent.status === 'published' ? 'text-green-600' :
+                  viewingEvent.status === 'draft' ? 'text-blue-600' : 'text-red-600'
+                }`}>
+                  {viewingEvent.status.charAt(0).toUpperCase() + viewingEvent.status.slice(1)}
+                </p>
+              </div>
+              <div className="pt-4 flex gap-2">
+                <button
+                  onClick={() => {
+                    setViewingEvent(null);
+                    setEditingEvent(viewingEvent);
+                  }}
+                  className="flex-1 bg-emerald-600 text-white px-4 py-2 rounded-lg hover:bg-emerald-700 transition"
+                >
+                  Edit Event
+                </button>
+                <button
+                  onClick={() => setViewingEvent(null)}
+                  className="flex-1 bg-gray-200 text-gray-900 px-4 py-2 rounded-lg hover:bg-gray-300 transition"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit/Create Event Modal */}
+      {(editingEvent || creatingEvent) && (
+        <EditEventModal
+          event={editingEvent}
+          isLoading={isLoading}
+          isNew={creatingEvent}
+          onSave={() => {
+            setEditingEvent(null);
+            setCreatingEvent(false);
+            onRefresh();
+          }}
+          onClose={() => {
+            setEditingEvent(null);
+            setCreatingEvent(false);
+          }}
+        />
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {deletingEvent && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg shadow-lg max-w-sm w-full">
+            <div className="p-6 border-b border-gray-200">
+              <h3 className="text-lg font-bold text-gray-900">Delete Event</h3>
+            </div>
+            <div className="p-6">
+              <p className="text-gray-700 mb-4">
+                Are you sure you want to delete <strong>{deletingEvent.title}</strong>? This action cannot be undone.
+              </p>
+            </div>
+            <div className="p-6 border-t border-gray-200 flex gap-3 justify-end">
+              <button
+                onClick={() => setDeletingEvent(null)}
+                disabled={isLoading}
+                className="px-4 py-2 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 transition disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => handleDeleteEvent(deletingEvent)}
+                disabled={isLoading}
+                className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition disabled:bg-red-400"
+              >
+                {isLoading ? 'Deleting...' : 'Delete'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Edit/Create Event Modal Component
+function EditEventModal({
+  event,
+  isLoading,
+  isNew,
+  onSave,
+  onClose,
+}: {
+  event: Event | null;
+  isLoading: boolean;
+  isNew: boolean;
+  onSave: () => void;
+  onClose: () => void;
+}) {
+  const [title, setTitle] = useState(event?.title || '');
+  const [description, setDescription] = useState(event?.description || '');
+  const [location, setLocation] = useState(event?.location || '');
+  const [startDate, setStartDate] = useState(event?.start_date?.split('T')[0] || '');
+  const [endDate, setEndDate] = useState(event?.end_date?.split('T')[0] || '');
+  const [capacity, setCapacity] = useState(event?.capacity?.toString() || '');
+  const [ticketPrice, setTicketPrice] = useState(event?.ticket_price?.toString() || '');
+  const [status, setStatus] = useState<'draft' | 'published' | 'cancelled'>(event?.status || 'draft');
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title.trim()) {
+      alert('Title is required');
+      return;
+    }
+    if (!startDate || !endDate) {
+      alert('Start and end dates are required');
+      return;
+    }
+
+    // Here you would call the API to save the event
+    // For now, just close the modal as a placeholder
+    onSave();
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+      <div className="bg-white rounded-lg shadow-lg max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+        <div className="p-6 border-b border-gray-200 flex items-center justify-between sticky top-0 bg-white">
+          <h3 className="text-lg font-bold text-gray-900">{isNew ? 'Create New Event' : 'Edit Event'}</h3>
+          <button onClick={onClose} className="text-gray-500 hover:text-gray-700" disabled={isLoading}>
+            <X size={24} />
+          </button>
+        </div>
+        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-900 mb-1">Event Title *</label>
+            <input
+              type="text"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="Enter event title"
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+              disabled={isLoading}
+              required
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-900 mb-1">Description</label>
+            <textarea
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Event description"
+              rows={3}
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+              disabled={isLoading}
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-900 mb-1">Location</label>
+            <input
+              type="text"
+              value={location}
+              onChange={(e) => setLocation(e.target.value)}
+              placeholder="Event location or 'Online'"
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+              disabled={isLoading}
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-900 mb-1">Start Date *</label>
+              <input
+                type="date"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+                disabled={isLoading}
+                required
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-900 mb-1">End Date *</label>
+              <input
+                type="date"
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+                disabled={isLoading}
+                required
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-900 mb-1">Capacity</label>
+              <input
+                type="number"
+                value={capacity}
+                onChange={(e) => setCapacity(e.target.value)}
+                placeholder="Leave empty for unlimited"
+                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+                disabled={isLoading}
+                min="0"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-900 mb-1">Ticket Price</label>
+              <input
+                type="number"
+                value={ticketPrice}
+                onChange={(e) => setTicketPrice(e.target.value)}
+                placeholder="0 for free"
+                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+                disabled={isLoading}
+                min="0"
+                step="0.01"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-900 mb-1">Status</label>
+            <select
+              value={status}
+              onChange={(e) => setStatus(e.target.value as 'draft' | 'published' | 'cancelled')}
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+              disabled={isLoading}
+            >
+              <option value="draft">Draft</option>
+              <option value="published">Published</option>
+              <option value="cancelled">Cancelled</option>
+            </select>
+          </div>
+
+          <div className="flex gap-3 pt-4 border-t border-gray-200">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={isLoading}
+              className="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isLoading}
+              className="flex-1 px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition disabled:bg-emerald-400"
+            >
+              {isLoading ? 'Saving...' : isNew ? 'Create Event' : 'Save Changes'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
 // Sidebar Navigation
 function Sidebar({
   activeTab,
@@ -768,6 +1438,7 @@ export default function AdminDashboard() {
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [users, setUsers] = useState<User[]>([]);
+  const [events, setEvents] = useState<Event[]>([]);
   const [disputes] = useState<Dispute[]>([]);
   const [stats, setStats] = useState({
     totalUsers: 0,
@@ -785,29 +1456,34 @@ export default function AdminDashboard() {
   async function loadData() {
     setLoading(true);
     try {
-      const [usersRes, statsRes] = await Promise.allSettled([
+      const [usersRes, statsRes, eventsRes] = await Promise.allSettled([
         adminApi<{ users: User[] }>('listUsers').catch(() => ({ users: [] })),
         adminApi<any>('platformAnalytics').catch(() => ({
           totals: { bookings: 0, revenue: 0 },
           bookingsByCategory: [],
         })),
+        adminApi<{ events: Event[] }>('listEvents').catch(() => ({ events: [] })),
       ]);
 
       if (usersRes.status === 'fulfilled') {
         setUsers(usersRes.value.users || []);
       }
 
+      if (eventsRes.status === 'fulfilled') {
+        setEvents(eventsRes.value.events || []);
+      }
+
       if (statsRes.status === 'fulfilled') {
         const data = statsRes.value;
         setStats({
           totalUsers: usersRes.status === 'fulfilled' ? (usersRes.value.users || []).length : 0,
-          totalEvents: 0,
+          totalEvents: eventsRes.status === 'fulfilled' ? (eventsRes.value.events || []).length : 0,
           totalBookings: data?.totals?.bookings || 0,
           totalRevenue: data?.totals?.revenue || 0,
         });
       }
-    } catch (err) {
-      console.error('Error loading admin data:', err);
+    } catch {
+      console.error('Error loading admin data');
     } finally {
       setLoading(false);
     }
@@ -867,7 +1543,7 @@ export default function AdminDashboard() {
                 />
                 <StatCard
                   label="Total Revenue"
-                  value={`$${(stats.totalRevenue / 1000).toFixed(1)}k`}
+                  value={`KES ${stats.totalRevenue.toLocaleString()}`}
                   icon={<DollarSign size={32} />}
                   color="bg-gradient-to-br from-purple-500 to-purple-600"
                 />
@@ -953,19 +1629,8 @@ export default function AdminDashboard() {
             // Users Tab - Using Enhanced User Management
             <UserManagement users={users} onRefresh={loadData} />
           ) : activeTab === 'events' ? (
-            // Events Tab
-            <div className="bg-white rounded-lg shadow p-6">
-              <div className="flex justify-between items-center mb-6">
-                <h3 className="text-lg font-bold text-gray-900">Event Management</h3>
-                <button className="flex items-center gap-2 bg-emerald-600 text-white px-4 py-2 rounded-lg hover:bg-emerald-700 transition">
-                  <Plus size={20} />
-                  Create Event
-                </button>
-              </div>
-              <div className="text-center py-12 text-gray-500">
-                <p>Event management coming soon</p>
-              </div>
-            </div>
+            // Events Tab - Using Enhanced Event Management
+            <EventManagement events={events} onRefresh={loadData} />
           ) : activeTab === 'bookings' ? (
             // Bookings Tab
             <div className="bg-white rounded-lg shadow p-6">
