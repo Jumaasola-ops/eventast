@@ -3,6 +3,7 @@
 import { useRef, useState, useCallback, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/hooks/useAuth';
+import { Smartphone, AlertCircle, Home } from 'lucide-react';
 
 export default function ScanTicketsPage() {
   const router = useRouter();
@@ -15,6 +16,60 @@ export default function ScanTicketsPage() {
   const [code, setCode] = useState<string | null>(null);
   const [checkInMessage, setCheckInMessage] = useState<string | null>(null);
   const [scannedCount, setScannedCount] = useState(0);
+  const [isMobile, setIsMobile] = useState<boolean | null>(null);
+  const [hasCamera, setHasCamera] = useState<boolean | null>(null);
+
+  // Comprehensive mobile device detection
+  function isMobileDevice() {
+    if (typeof navigator === 'undefined' || typeof window === 'undefined') return false;
+    
+    // Check user agent for mobile indicators
+    const ua = navigator.userAgent || '';
+    const isUAMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Silk/i.test(ua);
+    
+    // Check userAgentData API (modern approach)
+    const isUADataMobile = (navigator as any).userAgentData?.mobile === true;
+    
+    // Check touch capability
+    const isCoarse = window.matchMedia('(pointer: coarse)').matches;
+    const touchPoints = (navigator as any).maxTouchPoints || (navigator as any).msMaxTouchPoints || 0;
+    
+    // Check for orientation support (more reliable for mobile)
+    const hasOrientation = 'orientation' in window && typeof window.orientation === 'number';
+    
+    // At least 2 of these checks should indicate mobile
+    const mobileIndicators = [
+      isUAMobile,
+      isUADataMobile,
+      isCoarse,
+      touchPoints > 1,
+      hasOrientation,
+    ];
+    
+    const mobileScore = mobileIndicators.filter(Boolean).length;
+    
+    // Also check for common laptop/desktop patterns that should NOT match
+    const isDesktop = /Windows|Macintosh|Linux|X11/i.test(ua) && !/Android|iPhone|iPad|iPod/i.test(ua);
+    
+    return mobileScore >= 2 && !isDesktop;
+  }
+
+  // Check for camera availability
+  useEffect(() => {
+    const checkCamera = async () => {
+      try {
+        const devices = navigator.mediaDevices ? 
+          await navigator.mediaDevices.enumerateDevices() : 
+          [];
+        const hasVideoInput = devices.some(device => device.kind === 'videoinput');
+        setHasCamera(hasVideoInput);
+      } catch {
+        setHasCamera(false);
+      }
+    };
+    
+    checkCamera();
+  }, []);
 
   // Redirect to login if not authenticated
   useEffect(() => {
@@ -23,15 +78,11 @@ export default function ScanTicketsPage() {
     }
   }, [loading, user, router]);
 
-  function isMobileDevice() {
-    if (typeof navigator === 'undefined') return false;
-    const ua = navigator.userAgent || '';
-    const isUAMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua) ||
-      ((navigator as any).userAgentData && (navigator as any).userAgentData.mobile);
-    const isCoarse = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(pointer: coarse)').matches : false;
-    const touchPoints = (navigator as any).maxTouchPoints || 0;
-    return Boolean(isUAMobile || isCoarse || touchPoints > 1);
-  }
+  // Check device type on mount
+  useEffect(() => {
+    const mobileStatus = isMobileDevice();
+    setIsMobile(mobileStatus);
+  }, []);
 
   const stopStream = useCallback(() => {
     const stream = videoRef.current?.srcObject as MediaStream | null | undefined;
@@ -126,10 +177,19 @@ export default function ScanTicketsPage() {
     setError(null);
     setResult(null);
     setCode(null);
-    if (!isMobileDevice()) {
-      setError('The QR scanner requires a mobile device with a camera.');
+    
+    // Check if mobile device
+    if (!isMobile) {
+      setError('⚠️ QR scanning is only available on mobile devices. Please use a smartphone or tablet to scan tickets.');
       return;
     }
+    
+    // Check camera availability
+    if (hasCamera === false) {
+      setError('❌ No camera found on this device. Please ensure you have a camera and granted permission.');
+      return;
+    }
+    
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
@@ -143,11 +203,22 @@ export default function ScanTicketsPage() {
       await scanLoop();
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : 'Camera access failed';
-      setError(msg);
+      
+      // Provide specific error messages based on error type
+      if (msg.includes('NotAllowedError') || msg.includes('PermissionDenied')) {
+        setError('❌ Camera permission denied. Please allow camera access in your device settings.');
+      } else if (msg.includes('NotFoundError') || msg.includes('NotAvailable')) {
+        setError('❌ No camera available on this device.');
+      } else if (msg.includes('NotSupportedError')) {
+        setError('❌ Your browser does not support camera access. Try using Chrome, Firefox, or Safari.');
+      } else {
+        setError(`❌ Camera error: ${msg}`);
+      }
+      
       setScanning(false);
       stopStream();
     }
-  }, [scanLoop, stopStream]);
+  }, [scanLoop, stopStream, isMobile, hasCamera]);
 
   useEffect(() => {
     return () => stopStream();
@@ -162,6 +233,182 @@ export default function ScanTicketsPage() {
   }
 
   if (!user) return null;
+
+  // Desktop access restriction - Primary check
+  if (isMobile === null) {
+    // Still determining device type
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-emerald-50 to-white flex items-center justify-center p-4">
+        <div className="max-w-md w-full text-center space-y-4">
+          <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-emerald-100">
+            <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-emerald-600"></div>
+          </div>
+          <p className="text-lg text-gray-600">Loading scanner...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!isMobile) {
+    // Desktop-only message
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-emerald-50 to-white flex items-center justify-center p-4">
+        <div className="max-w-2xl w-full space-y-8">
+          {/* Header */}
+          <button
+            onClick={() => router.push('/')}
+            className="flex items-center gap-2 text-emerald-600 hover:text-emerald-700 font-medium transition-colors"
+          >
+            <Home size={20} />
+            Back to Home
+          </button>
+
+          {/* Desktop-only Message */}
+          <div className="bg-white rounded-2xl shadow-lg border-2 border-gray-200 p-8 md:p-12 space-y-6 text-center">
+            {/* Icon */}
+            <div className="inline-flex items-center justify-center w-20 h-20 rounded-full bg-blue-100">
+              <Smartphone size={40} className="text-blue-600" />
+            </div>
+
+            {/* Main Message */}
+            <div>
+              <h1 className="text-3xl md:text-4xl font-bold text-gray-900 mb-3">
+                Mobile Device Required
+              </h1>
+              <p className="text-lg text-gray-600">
+                The QR code scanner is only available on mobile devices and tablets. 
+                This ensures the best experience for checking in attendees at your event.
+              </p>
+            </div>
+
+            {/* Instructions */}
+            <div className="bg-emerald-50 rounded-xl p-6 text-left space-y-4">
+              <p className="text-sm font-semibold text-emerald-900 uppercase tracking-wide">How to scan:</p>
+              <ol className="space-y-3 text-emerald-900/80">
+                <li className="flex gap-3">
+                  <span className="flex-shrink-0 inline-flex items-center justify-center w-6 h-6 rounded-full bg-emerald-200 text-emerald-700 text-sm font-semibold">
+                    1
+                  </span>
+                  <span>Open this page on your smartphone or tablet</span>
+                </li>
+                <li className="flex gap-3">
+                  <span className="flex-shrink-0 inline-flex items-center justify-center w-6 h-6 rounded-full bg-emerald-200 text-emerald-700 text-sm font-semibold">
+                    2
+                  </span>
+                  <span>Tap the &quot;Start Scanning&quot; button</span>
+                </li>
+                <li className="flex gap-3">
+                  <span className="flex-shrink-0 inline-flex items-center justify-center w-6 h-6 rounded-full bg-emerald-200 text-emerald-700 text-sm font-semibold">
+                    3
+                  </span>
+                  <span>Grant camera permission when prompted</span>
+                </li>
+                <li className="flex gap-3">
+                  <span className="flex-shrink-0 inline-flex items-center justify-center w-6 h-6 rounded-full bg-emerald-200 text-emerald-700 text-sm font-semibold">
+                    4
+                  </span>
+                  <span>Point your camera at QR codes on tickets</span>
+                </li>
+              </ol>
+            </div>
+
+            {/* Alternatives */}
+            <div className="bg-yellow-50 border border-yellow-200 rounded-xl p-6">
+              <div className="flex gap-3">
+                <AlertCircle className="text-yellow-600 flex-shrink-0 mt-1" size={20} />
+                <div className="text-left">
+                  <p className="font-semibold text-yellow-900 mb-1">Alternative Option</p>
+                  <p className="text-sm text-yellow-800">
+                    If you don&apos;t have a mobile device nearby, you can enter ticket codes manually using the form below on any device.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Desktop Supported Devices */}
+            <div className="text-sm text-gray-600 space-y-2">
+              <p className="font-semibold text-gray-700">Supported devices:</p>
+              <div className="flex flex-wrap justify-center gap-4">
+                <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-gray-100 text-gray-700">
+                  ✓ iOS (iPhone, iPad)
+                </span>
+                <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-gray-100 text-gray-700">
+                  ✓ Android
+                </span>
+                <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-gray-100 text-gray-700">
+                  ✓ Samsung
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Manual Entry as fallback */}
+          <div className="bg-white rounded-xl p-6 border border-gray-200 shadow-sm">
+            <h2 className="text-lg font-semibold text-gray-900 mb-3">🔑 Manual Entry (Desktop-ready)</h2>
+            <p className="text-sm text-gray-600 mb-4">
+              You can manually enter ticket codes on any device below. Alternatively, use a smartphone to access the full QR scanner.
+            </p>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const input = e.currentTarget.querySelector('input') as HTMLInputElement;
+                const text = input.value.trim();
+                const c = extractCodeFromText(text) || text;
+                if (c) {
+                  setCode(c);
+                  fetchDetails(c, true);
+                  input.value = '';
+                }
+              }}
+              className="flex gap-2"
+            >
+              <input
+                type="text"
+                placeholder="Paste ticket code (e.g., TKT_abc1234)"
+                className="flex-1 px-4 py-3 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+              />
+              <button
+                type="submit"
+                className="px-6 py-3 rounded-lg bg-emerald-600 text-white font-medium hover:bg-emerald-700 active:scale-95 transition-all whitespace-nowrap"
+              >
+                Check In
+              </button>
+            </form>
+
+            {/* Result Section */}
+            {result && (
+              <div className="mt-6 rounded-lg border-2 border-emerald-200 bg-emerald-50/50 p-4 space-y-3">
+                <div className="flex items-start justify-between">
+                  <div>
+                    <h3 className="font-semibold text-emerald-900">{result.event?.title}</h3>
+                    <p className="text-sm text-emerald-700/90">
+                      {result.event?.date}{result.event?.time ? ` • ${result.event.time}` : ''}
+                    </p>
+                  </div>
+                  {result.booking?.checkedInAt && (
+                    <div className="text-right">
+                      <div className="text-2xl">✓</div>
+                    </div>
+                  )}
+                </div>
+                {checkInMessage && (
+                  <div
+                    className={`p-2 rounded text-sm ${
+                      checkInMessage.includes('Already')
+                        ? 'bg-yellow-100 text-yellow-800'
+                        : 'bg-green-100 text-green-800'
+                    }`}
+                  >
+                    {checkInMessage}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-emerald-50 to-white">

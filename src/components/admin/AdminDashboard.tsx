@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import Link from 'next/link';
 import {
   BarChart3,
   Users,
@@ -32,7 +33,7 @@ import {
 import Image from 'next/image';
 
 // Types
-type AdminTab = 'overview' | 'users' | 'events' | 'bookings' | 'payments' | 'disputes' | 'support' | 'settings';
+type AdminTab = 'overview' | 'users' | 'events' | 'bookings' | 'payments' | 'disputes' | 'support' | 'scan' | 'settings';
 type SortField = 'name' | 'email' | 'created_at' | 'role';
 type SortOrder = 'asc' | 'desc';
 
@@ -3442,6 +3443,7 @@ function Sidebar({
     { id: 'payments', label: 'Payments', icon: <CreditCard size={20} /> },
     { id: 'disputes', label: 'Disputes', icon: <AlertCircle size={20} /> },
     { id: 'support', label: 'Support', icon: <Clock size={20} /> },
+    { id: 'scan', label: 'Scan Tickets', icon: <Ticket size={20} /> },
     { id: 'settings', label: 'Settings', icon: <Settings size={20} /> },
   ];
 
@@ -3471,23 +3473,40 @@ function Sidebar({
 
         {/* Navigation */}
         <nav className="p-6 space-y-2">
-          {tabs.map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => {
-                setActiveTab(tab.id);
-                setIsOpen(false);
-              }}
-              className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition ${
-                activeTab === tab.id
-                  ? 'bg-emerald-600 text-white'
-                  : 'text-gray-700 hover:bg-gray-100'
-              }`}
-            >
-              {tab.icon}
-              <span className="font-medium">{tab.label}</span>
-            </button>
-          ))}
+          {tabs.map((tab) => {
+            // Scan tab is a special case - it navigates to a separate page
+            if (tab.id === 'scan') {
+              return (
+                <Link
+                  key={tab.id}
+                  href="/admin/scan"
+                  onClick={() => setIsOpen(false)}
+                  className="w-full flex items-center gap-3 px-4 py-3 rounded-lg transition text-gray-700 hover:bg-gray-100"
+                >
+                  {tab.icon}
+                  <span className="font-medium">{tab.label}</span>
+                </Link>
+              );
+            }
+            
+            return (
+              <button
+                key={tab.id}
+                onClick={() => {
+                  setActiveTab(tab.id);
+                  setIsOpen(false);
+                }}
+                className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition ${
+                  activeTab === tab.id
+                    ? 'bg-emerald-600 text-white'
+                    : 'text-gray-700 hover:bg-gray-100'
+                }`}
+              >
+                {tab.icon}
+                <span className="font-medium">{tab.label}</span>
+              </button>
+            );
+          })}
         </nav>
 
         {/* Footer */}
