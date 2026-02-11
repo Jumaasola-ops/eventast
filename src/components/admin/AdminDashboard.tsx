@@ -98,6 +98,23 @@ interface Booking {
   updated_at: string;
 }
 
+interface Payment {
+  id: string;
+  user_id: string;
+  booking_id: string;
+  user_name?: string;
+  user_email?: string;
+  booking_code?: string;
+  amount: number;
+  currency: string;
+  payment_method: 'mpesa' | 'paystack' | 'card' | 'bank_transfer';
+  status: 'pending' | 'completed' | 'failed' | 'refunded';
+  transaction_id?: string;
+  description?: string;
+  created_at: string;
+  updated_at: string;
+}
+
 // Admin API call helper
 async function adminApi<T>(action: string, params?: Record<string, unknown>): Promise<T> {
   const res = await fetch('/api/admin', {
@@ -1286,6 +1303,992 @@ function EditBookingModal({
   );
 }
 
+// Payment Management Component
+function PaymentManagement({ payments: initialPayments, onRefresh }: { payments: Payment[]; onRefresh: () => void }) {
+  const [payments, setPayments] = useState(initialPayments);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [filterStatus, setFilterStatus] = useState<string>('');
+  const [filterMethod, setFilterMethod] = useState<string>('');
+  const [sortField, setSortField] = useState<'user_name' | 'amount' | 'created_at'>('created_at');
+  const [sortOrder, setSortOrder] = useState<SortOrder>('desc');
+  const [selectedPayments, setSelectedPayments] = useState<Set<string>>(new Set());
+  const [viewingPayment, setViewingPayment] = useState<Payment | null>(null);
+  const [editingPayment, setEditingPayment] = useState<Payment | null>(null);
+  const [isLoading] = useState(false);
+
+  useEffect(() => {
+    setPayments(initialPayments);
+  }, [initialPayments]);
+
+  const filteredPayments = payments
+    .filter(p =>
+      (searchTerm === '' ||
+        (p.user_name?.toLowerCase() ?? '').includes(searchTerm.toLowerCase()) ||
+        (p.user_email?.toLowerCase() ?? '').includes(searchTerm.toLowerCase()) ||
+        (p.booking_code?.toLowerCase() ?? '').includes(searchTerm.toLowerCase()) ||
+        (p.transaction_id?.toLowerCase() ?? '').includes(searchTerm.toLowerCase())) &&
+      (filterStatus === '' || p.status === filterStatus) &&
+      (filterMethod === '' || p.payment_method === filterMethod)
+    )
+    .sort((a, b) => {
+      let aVal: any = a[sortField];
+      let bVal: any = b[sortField];
+      if (sortField === 'created_at') {
+        aVal = new Date(a.created_at).getTime();
+        bVal = new Date(b.created_at).getTime();
+      }
+      if (sortOrder === 'asc') {
+        return aVal > bVal ? 1 : -1;
+      } else {
+        return aVal < bVal ? 1 : -1;
+      }
+    });
+
+  const handleSelectAll = () => {
+    if (selectedPayments.size === filteredPayments.length) {
+      setSelectedPayments(new Set());
+    } else {
+      setSelectedPayments(new Set(filteredPayments.map(p => p.id)));
+    }
+  };
+
+  const toggleSelectPayment = (paymentId: string) => {
+    const newSet = new Set(selectedPayments);
+    if (newSet.has(paymentId)) {
+      newSet.delete(paymentId);
+    } else {
+      newSet.add(paymentId);
+    }
+    setSelectedPayments(newSet);
+  };
+
+  const exportToCSV = () => {
+    const headers = ['Transaction ID', 'User', 'Email', 'Booking Code', 'Amount', 'Currency', 'Method', 'Status', 'Date'];
+    const rows = filteredPayments.map(p => [
+      p.transaction_id || 'N/A',
+      p.user_name || 'N/A',
+      p.user_email || 'N/A',
+      p.booking_code || 'N/A',
+      p.amount,
+      p.currency,
+      p.payment_method,
+      p.status,
+      new Date(p.created_at).toLocaleDateString(),
+    ]);
+
+    const csv = [headers, ...rows].map(r => r.map(v => `"${v}"`).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `payments-${new Date().toISOString().split('T')[0]}.csv`;
+    a.click();
+  };
+
+  const completedPayments = filteredPayments.filter(p => p.status === 'completed');
+  const totalRevenue = completedPayments.reduce((sum, p) => sum + p.amount, 0);
+  const pendingCount = filteredPayments.filter(p => p.status === 'pending').length;
+
+  const methodCounts = {
+    mpesa: filteredPayments.filter(p => p.payment_method === 'mpesa').length,
+    paystack: filteredPayments.filter(p => p.payment_method === 'paystack').length,
+    card: filteredPayments.filter(p => p.payment_method === 'card').length,
+    bank_transfer: filteredPayments.filter(p => p.payment_method === 'bank_transfer').length,
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Stats Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div className="bg-white rounded-lg shadow p-4 border border-gray-100">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-gray-600">Total Payments</p>
+              <p className="text-2xl font-bold text-gray-900">{payments.length}</p>
+            </div>
+            <CreditCard className="text-blue-500" size={32} />
+          </div>
+        </div>
+        <div className="bg-white rounded-lg shadow p-4 border border-gray-100">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-gray-600">Completed</p>
+              <p className="text-2xl font-bold text-green-600">{completedPayments.length}</p>
+            </div>
+            <CheckCircle className="text-green-500" size={32} />
+          </div>
+        </div>
+        <div className="bg-white rounded-lg shadow p-4 border border-gray-100">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-gray-600">Pending</p>
+              <p className="text-2xl font-bold text-yellow-600">{pendingCount}</p>
+            </div>
+            <Clock className="text-yellow-500" size={32} />
+          </div>
+        </div>
+        <div className="bg-white rounded-lg shadow p-4 border border-gray-100">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-gray-600">Total Revenue</p>
+              <p className="text-2xl font-bold text-purple-600">{totalRevenue.toLocaleString()} {payments.length > 0 ? payments[0]?.currency : 'KES'}</p>
+            </div>
+            <DollarSign className="text-purple-500" size={32} />
+          </div>
+        </div>
+      </div>
+
+      {/* Toolbar */}
+      <div className="bg-white rounded-lg shadow p-6 border border-gray-100">
+        <div className="space-y-4">
+          {/* Search and Actions */}
+          <div className="flex flex-col lg:flex-row gap-4 items-start lg:items-center justify-between">
+            <div className="flex-1 relative">
+              <Search className="absolute left-3 top-3 text-gray-400" size={20} />
+              <input
+                type="text"
+                placeholder="Search by user, email, transaction ID, or booking code..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+              />
+            </div>
+            <div className="flex gap-2">
+              <button
+                onClick={exportToCSV}
+                className="flex items-center gap-2 px-4 py-2 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 transition"
+              >
+                <Download size={20} />
+                Export
+              </button>
+            </div>
+          </div>
+
+          {/* Filters */}
+          <div className="flex flex-col lg:flex-row gap-3 items-start lg:items-center">
+            <div className="flex items-center gap-2 text-gray-600">
+              <Filter size={20} />
+              <span className="text-sm font-medium">Filters:</span>
+            </div>
+            <select
+              value={filterStatus}
+              onChange={(e) => setFilterStatus(e.target.value)}
+              className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent text-sm"
+            >
+              <option value="">All Status</option>
+              <option value="completed">Completed</option>
+              <option value="pending">Pending</option>
+              <option value="failed">Failed</option>
+              <option value="refunded">Refunded</option>
+            </select>
+            <select
+              value={filterMethod}
+              onChange={(e) => setFilterMethod(e.target.value)}
+              className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent text-sm"
+            >
+              <option value="">All Methods</option>
+              <option value="mpesa">M-Pesa ({methodCounts.mpesa})</option>
+              <option value="paystack">Paystack ({methodCounts.paystack})</option>
+              <option value="card">Card ({methodCounts.card})</option>
+              <option value="bank_transfer">Bank Transfer ({methodCounts.bank_transfer})</option>
+            </select>
+            {(searchTerm || filterStatus || filterMethod) && (
+              <button
+                onClick={() => {
+                  setSearchTerm('');
+                  setFilterStatus('');
+                  setFilterMethod('');
+                }}
+                className="text-sm text-emerald-600 hover:text-emerald-700 font-medium"
+              >
+                Clear Filters
+              </button>
+            )}
+          </div>
+
+          {/* Results Info */}
+          <div className="text-sm text-gray-600">
+            Showing {filteredPayments.length} of {payments.length} payments
+          </div>
+        </div>
+      </div>
+
+      {/* Payments Table */}
+      <div className="bg-white rounded-lg shadow border border-gray-100 overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full">
+            <thead>
+              <tr className="border-b border-gray-200 bg-gray-50">
+                <th className="px-6 py-4">
+                  <input
+                    type="checkbox"
+                    checked={selectedPayments.size === filteredPayments.length && filteredPayments.length > 0}
+                    onChange={handleSelectAll}
+                    className="rounded border-gray-300"
+                  />
+                </th>
+                {['Transaction ID', 'User', 'Amount', 'Method', 'Status', 'Date', 'Actions'].map(header => (
+                  <th key={header} className="px-6 py-4 text-left text-sm font-semibold text-gray-900">
+                    <button
+                      onClick={() => {
+                        if (header === 'User') setSortField('user_name');
+                        else if (header === 'Amount') setSortField('amount');
+                        else if (header === 'Date') setSortField('created_at');
+                        else return;
+                        setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc');
+                      }}
+                      className="hover:text-emerald-600"
+                    >
+                      {header}
+                    </button>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {filteredPayments.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-6 py-12 text-center text-gray-500">
+                    No payments found
+                  </td>
+                </tr>
+              ) : (
+                filteredPayments.map(payment => (
+                  <tr key={payment.id} className="border-b border-gray-100 hover:bg-gray-50">
+                    <td className="px-6 py-4">
+                      <input
+                        type="checkbox"
+                        checked={selectedPayments.has(payment.id)}
+                        onChange={() => toggleSelectPayment(payment.id)}
+                        className="rounded border-gray-300"
+                      />
+                    </td>
+                    <td className="px-6 py-4 text-sm font-medium text-gray-900">{payment.transaction_id || 'N/A'}</td>
+                    <td className="px-6 py-4 text-sm text-gray-700">{payment.user_name || 'N/A'}</td>
+                    <td className="px-6 py-4 text-sm text-gray-700 font-semibold">{payment.amount} {payment.currency}</td>
+                    <td className="px-6 py-4 text-sm">
+                      <span className="px-2 py-1 rounded text-xs font-medium bg-blue-100 text-blue-700">
+                        {payment.payment_method.replace('_', ' ').toUpperCase()}
+                      </span>
+                    </td>
+                    <td className="px-6 py-4 text-sm">
+                      <span className={`px-3 py-1 rounded-full text-xs font-medium ${
+                        payment.status === 'completed'
+                          ? 'bg-green-100 text-green-700'
+                          : payment.status === 'pending'
+                          ? 'bg-yellow-100 text-yellow-700'
+                          : payment.status === 'failed'
+                          ? 'bg-red-100 text-red-700'
+                          : 'bg-blue-100 text-blue-700'
+                      }`}>
+                        {payment.status.charAt(0).toUpperCase() + payment.status.slice(1)}
+                      </span>
+                    </td>
+                    <td className="px-6 py-4 text-sm text-gray-600">
+                      {new Date(payment.created_at).toLocaleDateString()}
+                    </td>
+                    <td className="px-6 py-4 text-sm">
+                      <div className="flex gap-2">
+                        <button
+                          onClick={() => setViewingPayment(payment)}
+                          className="p-2 text-blue-600 hover:bg-blue-50 rounded transition"
+                          title="View details"
+                        >
+                          <Eye size={16} />
+                        </button>
+                        <button
+                          onClick={() => setEditingPayment(payment)}
+                          className="p-2 text-emerald-600 hover:bg-emerald-50 rounded transition"
+                          title="Edit payment"
+                        >
+                          <Edit2 size={16} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* View Payment Modal */}
+      {viewingPayment && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg shadow-lg max-w-md w-full max-h-[90vh] overflow-y-auto">
+            <div className="p-6 border-b border-gray-200 flex items-center justify-between sticky top-0 bg-white">
+              <h3 className="text-lg font-bold text-gray-900">Payment Details</h3>
+              <button onClick={() => setViewingPayment(null)} className="text-gray-500 hover:text-gray-700">
+                <X size={24} />
+              </button>
+            </div>
+            <div className="p-6 space-y-4">
+              <div>
+                <p className="text-sm font-medium text-gray-600">Transaction ID</p>
+                <p className="text-gray-900 font-bold">{viewingPayment.transaction_id || 'N/A'}</p>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <p className="text-sm font-medium text-gray-600">User</p>
+                  <p className="text-gray-900">{viewingPayment.user_name || 'N/A'}</p>
+                </div>
+                <div>
+                  <p className="text-sm font-medium text-gray-600">Email</p>
+                  <p className="text-gray-900 text-sm">{viewingPayment.user_email || 'N/A'}</p>
+                </div>
+              </div>
+              <div>
+                <p className="text-sm font-medium text-gray-600">Booking Code</p>
+                <p className="text-gray-900">{viewingPayment.booking_code || 'N/A'}</p>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <p className="text-sm font-medium text-gray-600">Amount</p>
+                  <p className="text-gray-900 font-semibold">{viewingPayment.amount} {viewingPayment.currency}</p>
+                </div>
+                <div>
+                  <p className="text-sm font-medium text-gray-600">Method</p>
+                  <p className="text-gray-900 font-semibold">{viewingPayment.payment_method.replace('_', ' ').toUpperCase()}</p>
+                </div>
+              </div>
+              <div>
+                <p className="text-sm font-medium text-gray-600">Status</p>
+                <p className={`font-semibold ${
+                  viewingPayment.status === 'completed' ? 'text-green-600' :
+                  viewingPayment.status === 'pending' ? 'text-yellow-600' :
+                  viewingPayment.status === 'failed' ? 'text-red-600' : 'text-blue-600'
+                }`}>
+                  {viewingPayment.status.charAt(0).toUpperCase() + viewingPayment.status.slice(1)}
+                </p>
+              </div>
+              {viewingPayment.description && (
+                <div>
+                  <p className="text-sm font-medium text-gray-600">Description</p>
+                  <p className="text-gray-700 text-sm">{viewingPayment.description}</p>
+                </div>
+              )}
+              <div>
+                <p className="text-sm font-medium text-gray-600">Payment Date</p>
+                <p className="text-gray-900">{new Date(viewingPayment.created_at).toLocaleString()}</p>
+              </div>
+              <div className="pt-4 flex gap-2">
+                <button
+                  onClick={() => {
+                    setViewingPayment(null);
+                    setEditingPayment(viewingPayment);
+                  }}
+                  className="flex-1 bg-emerald-600 text-white px-4 py-2 rounded-lg hover:bg-emerald-700 transition"
+                >
+                  Edit Payment
+                </button>
+                <button
+                  onClick={() => setViewingPayment(null)}
+                  className="flex-1 bg-gray-200 text-gray-900 px-4 py-2 rounded-lg hover:bg-gray-300 transition"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Payment Modal */}
+      {editingPayment && (
+        <EditPaymentModal
+          payment={editingPayment}
+          isLoading={isLoading}
+          onSave={() => {
+            setEditingPayment(null);
+            onRefresh();
+          }}
+          onClose={() => setEditingPayment(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+// Edit Payment Modal Component
+function EditPaymentModal({
+  payment,
+  isLoading,
+  onSave,
+  onClose,
+}: {
+  payment: Payment;
+  isLoading: boolean;
+  onSave: () => void;
+  onClose: () => void;
+}) {
+  const [status, setStatus] = useState<'pending' | 'completed' | 'failed' | 'refunded'>(payment.status);
+  const [description, setDescription] = useState(payment.description || '');
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    // Here you would call the API to update the payment
+    // For now, just close the modal as a placeholder
+    onSave();
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+      <div className="bg-white rounded-lg shadow-lg max-w-md w-full">
+        <div className="p-6 border-b border-gray-200 flex items-center justify-between">
+          <h3 className="text-lg font-bold text-gray-900">Edit Payment</h3>
+          <button onClick={onClose} className="text-gray-500 hover:text-gray-700" disabled={isLoading}>
+            <X size={24} />
+          </button>
+        </div>
+        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-900 mb-1">Transaction ID (Read-only)</label>
+            <input
+              type="text"
+              value={payment.transaction_id || 'N/A'}
+              disabled
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg bg-gray-50 text-gray-600"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-900 mb-1">Amount (Read-only)</label>
+            <input
+              type="text"
+              value={`${payment.amount} ${payment.currency}`}
+              disabled
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg bg-gray-50 text-gray-600"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-900 mb-1">Payment Method (Read-only)</label>
+            <input
+              type="text"
+              value={payment.payment_method.replace('_', ' ').toUpperCase()}
+              disabled
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg bg-gray-50 text-gray-600"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-900 mb-1">Status</label>
+            <select
+              value={status}
+              onChange={(e) => setStatus(e.target.value as 'pending' | 'completed' | 'failed' | 'refunded')}
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+              disabled={isLoading}
+            >
+              <option value="pending">Pending</option>
+              <option value="completed">Completed</option>
+              <option value="failed">Failed</option>
+              <option value="refunded">Refunded</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-900 mb-1">Description/Notes</label>
+            <textarea
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Add notes about this payment..."
+              rows={3}
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+              disabled={isLoading}
+            />
+          </div>
+          <div className="flex gap-3 pt-4">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={isLoading}
+              className="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isLoading}
+              className="flex-1 px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition disabled:bg-emerald-400"
+            >
+              {isLoading ? 'Saving...' : 'Save Changes'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+// Dispute Management Component
+function DisputeManagement({ disputes: initialDisputes, onRefresh }: { disputes: Dispute[]; onRefresh: () => void }) {
+  const [disputes, setDisputes] = useState(initialDisputes);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [filterStatus, setFilterStatus] = useState<string>('');
+  const [sortField, setSortField] = useState<'userId' | 'amount' | 'createdAt'>('createdAt');
+  const [sortOrder, setSortOrder] = useState<SortOrder>('desc');
+  const [selectedDisputes, setSelectedDisputes] = useState<Set<string>>(new Set());
+  const [viewingDispute, setViewingDispute] = useState<Dispute | null>(null);
+  const [editingDispute, setEditingDispute] = useState<Dispute | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+
+  useEffect(() => {
+    setDisputes(initialDisputes);
+  }, [initialDisputes]);
+
+  const filteredDisputes = disputes
+    .filter(d =>
+      (searchTerm === '' ||
+        d.userId.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        d.orderId.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        d.reason.toLowerCase().includes(searchTerm.toLowerCase())) &&
+      (filterStatus === '' || d.status === filterStatus)
+    )
+    .sort((a, b) => {
+      let aVal: any = a[sortField];
+      let bVal: any = b[sortField];
+      if (sortField === 'createdAt') {
+        aVal = new Date(a.createdAt).getTime();
+        bVal = new Date(b.createdAt).getTime();
+      }
+      if (sortOrder === 'asc') {
+        return aVal > bVal ? 1 : -1;
+      } else {
+        return aVal < bVal ? 1 : -1;
+      }
+    });
+
+  const handleResolveDispute = async (dispute: Dispute, newStatus: 'resolved' | 'refunded') => {
+    setIsLoading(true);
+    try {
+      await adminApi('resolveDispute', { id: dispute.id, status: newStatus });
+      setEditingDispute(null);
+      onRefresh();
+    } catch {
+      alert('Failed to resolve dispute');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleSelectAll = () => {
+    if (selectedDisputes.size === filteredDisputes.length) {
+      setSelectedDisputes(new Set());
+    } else {
+      setSelectedDisputes(new Set(filteredDisputes.map(d => d.id)));
+    }
+  };
+
+  const toggleSelectDispute = (disputeId: string) => {
+    const newSet = new Set(selectedDisputes);
+    if (newSet.has(disputeId)) {
+      newSet.delete(disputeId);
+    } else {
+      newSet.add(disputeId);
+    }
+    setSelectedDisputes(newSet);
+  };
+
+  const exportToCSV = () => {
+    const headers = ['Order ID', 'User ID', 'Amount', 'Reason', 'Status', 'Date'];
+    const rows = filteredDisputes.map(d => [
+      d.orderId,
+      d.userId,
+      d.amount,
+      d.reason,
+      d.status,
+      new Date(d.createdAt).toLocaleDateString(),
+    ]);
+
+    const csv = [headers, ...rows].map(r => r.map(v => `"${v}"`).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `disputes-${new Date().toISOString().split('T')[0]}.csv`;
+    a.click();
+  };
+
+  const openCount = filteredDisputes.filter(d => d.status === 'open').length;
+  const resolvedCount = filteredDisputes.filter(d => d.status === 'resolved').length;
+  const refundedCount = filteredDisputes.filter(d => d.status === 'refunded').length;
+  const totalDisputeAmount = filteredDisputes.reduce((sum, d) => sum + d.amount, 0);
+
+  return (
+    <div className="space-y-6">
+      {/* Stats Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div className="bg-white rounded-lg shadow p-4 border border-gray-100">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-gray-600">Total Disputes</p>
+              <p className="text-2xl font-bold text-gray-900">{disputes.length}</p>
+            </div>
+            <AlertCircle className="text-red-500" size={32} />
+          </div>
+        </div>
+        <div className="bg-white rounded-lg shadow p-4 border border-gray-100">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-gray-600">Open</p>
+              <p className="text-2xl font-bold text-yellow-600">{openCount}</p>
+            </div>
+            <Clock className="text-yellow-500" size={32} />
+          </div>
+        </div>
+        <div className="bg-white rounded-lg shadow p-4 border border-gray-100">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-gray-600">Resolved</p>
+              <p className="text-2xl font-bold text-green-600">{resolvedCount}</p>
+            </div>
+            <CheckCircle className="text-green-500" size={32} />
+          </div>
+        </div>
+        <div className="bg-white rounded-lg shadow p-4 border border-gray-100">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-gray-600">Total Amount</p>
+              <p className="text-2xl font-bold text-purple-600">${totalDisputeAmount.toLocaleString()}</p>
+            </div>
+            <DollarSign className="text-purple-500" size={32} />
+          </div>
+        </div>
+      </div>
+
+      {/* Toolbar */}
+      <div className="bg-white rounded-lg shadow p-6 border border-gray-100">
+        <div className="space-y-4">
+          {/* Search and Actions */}
+          <div className="flex flex-col lg:flex-row gap-4 items-start lg:items-center justify-between">
+            <div className="flex-1 relative">
+              <Search className="absolute left-3 top-3 text-gray-400" size={20} />
+              <input
+                type="text"
+                placeholder="Search by user ID, order ID, or reason..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+              />
+            </div>
+            <div className="flex gap-2">
+              <button
+                onClick={exportToCSV}
+                className="flex items-center gap-2 px-4 py-2 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 transition"
+              >
+                <Download size={20} />
+                Export
+              </button>
+            </div>
+          </div>
+
+          {/* Filters */}
+          <div className="flex flex-col lg:flex-row gap-3 items-start lg:items-center">
+            <div className="flex items-center gap-2 text-gray-600">
+              <Filter size={20} />
+              <span className="text-sm font-medium">Filters:</span>
+            </div>
+            <select
+              value={filterStatus}
+              onChange={(e) => setFilterStatus(e.target.value)}
+              className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent text-sm"
+            >
+              <option value="">All Status</option>
+              <option value="open">Open ({openCount})</option>
+              <option value="resolved">Resolved ({resolvedCount})</option>
+              <option value="refunded">Refunded ({refundedCount})</option>
+            </select>
+            {(searchTerm || filterStatus) && (
+              <button
+                onClick={() => {
+                  setSearchTerm('');
+                  setFilterStatus('');
+                }}
+                className="text-sm text-emerald-600 hover:text-emerald-700 font-medium"
+              >
+                Clear Filters
+              </button>
+            )}
+          </div>
+
+          {/* Results Info */}
+          <div className="text-sm text-gray-600">
+            Showing {filteredDisputes.length} of {disputes.length} disputes
+          </div>
+        </div>
+      </div>
+
+      {/* Disputes Table */}
+      <div className="bg-white rounded-lg shadow border border-gray-100 overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full">
+            <thead>
+              <tr className="border-b border-gray-200 bg-gray-50">
+                <th className="px-6 py-4">
+                  <input
+                    type="checkbox"
+                    checked={selectedDisputes.size === filteredDisputes.length && filteredDisputes.length > 0}
+                    onChange={handleSelectAll}
+                    className="rounded border-gray-300"
+                  />
+                </th>
+                {['Order ID', 'User', 'Amount', 'Reason', 'Status', 'Date', 'Actions'].map(header => (
+                  <th key={header} className="px-6 py-4 text-left text-sm font-semibold text-gray-900">
+                    <button
+                      onClick={() => {
+                        if (header === 'User') setSortField('userId');
+                        else if (header === 'Amount') setSortField('amount');
+                        else if (header === 'Date') setSortField('createdAt');
+                        else return;
+                        setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc');
+                      }}
+                      className="hover:text-emerald-600"
+                    >
+                      {header}
+                    </button>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {filteredDisputes.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-6 py-12 text-center text-gray-500">
+                    No disputes found
+                  </td>
+                </tr>
+              ) : (
+                filteredDisputes.map(dispute => (
+                  <tr key={dispute.id} className="border-b border-gray-100 hover:bg-gray-50">
+                    <td className="px-6 py-4">
+                      <input
+                        type="checkbox"
+                        checked={selectedDisputes.has(dispute.id)}
+                        onChange={() => toggleSelectDispute(dispute.id)}
+                        className="rounded border-gray-300"
+                      />
+                    </td>
+                    <td className="px-6 py-4 text-sm font-medium text-gray-900">{dispute.orderId}</td>
+                    <td className="px-6 py-4 text-sm text-gray-700">{dispute.userId}</td>
+                    <td className="px-6 py-4 text-sm text-gray-700 font-semibold">${dispute.amount}</td>
+                    <td className="px-6 py-4 text-sm text-gray-600">{dispute.reason}</td>
+                    <td className="px-6 py-4 text-sm">
+                      <span className={`px-3 py-1 rounded-full text-xs font-medium ${
+                        dispute.status === 'open'
+                          ? 'bg-yellow-100 text-yellow-700'
+                          : dispute.status === 'resolved'
+                          ? 'bg-green-100 text-green-700'
+                          : 'bg-blue-100 text-blue-700'
+                      }`}>
+                        {dispute.status.charAt(0).toUpperCase() + dispute.status.slice(1)}
+                      </span>
+                    </td>
+                    <td className="px-6 py-4 text-sm text-gray-600">
+                      {new Date(dispute.createdAt).toLocaleDateString()}
+                    </td>
+                    <td className="px-6 py-4 text-sm">
+                      <div className="flex gap-2">
+                        <button
+                          onClick={() => setViewingDispute(dispute)}
+                          className="p-2 text-blue-600 hover:bg-blue-50 rounded transition"
+                          title="View details"
+                        >
+                          <Eye size={16} />
+                        </button>
+                        <button
+                          onClick={() => setEditingDispute(dispute)}
+                          className="p-2 text-emerald-600 hover:bg-emerald-50 rounded transition"
+                          title="Resolve dispute"
+                        >
+                          <Edit2 size={16} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* View Dispute Modal */}
+      {viewingDispute && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg shadow-lg max-w-md w-full max-h-[90vh] overflow-y-auto">
+            <div className="p-6 border-b border-gray-200 flex items-center justify-between sticky top-0 bg-white">
+              <h3 className="text-lg font-bold text-gray-900">Dispute Details</h3>
+              <button onClick={() => setViewingDispute(null)} className="text-gray-500 hover:text-gray-700">
+                <X size={24} />
+              </button>
+            </div>
+            <div className="p-6 space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <p className="text-sm font-medium text-gray-600">Order ID</p>
+                  <p className="text-gray-900 font-bold">{viewingDispute.orderId}</p>
+                </div>
+                <div>
+                  <p className="text-sm font-medium text-gray-600">User ID</p>
+                  <p className="text-gray-900">{viewingDispute.userId}</p>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <p className="text-sm font-medium text-gray-600">Amount</p>
+                  <p className="text-gray-900 font-semibold">${viewingDispute.amount}</p>
+                </div>
+                <div>
+                  <p className="text-sm font-medium text-gray-600">Status</p>
+                  <p className={`font-semibold ${
+                    viewingDispute.status === 'open' ? 'text-yellow-600' :
+                    viewingDispute.status === 'resolved' ? 'text-green-600' : 'text-blue-600'
+                  }`}>
+                    {viewingDispute.status.charAt(0).toUpperCase() + viewingDispute.status.slice(1)}
+                  </p>
+                </div>
+              </div>
+              <div>
+                <p className="text-sm font-medium text-gray-600">Reason</p>
+                <p className="text-gray-700 mt-1">{viewingDispute.reason}</p>
+              </div>
+              <div>
+                <p className="text-sm font-medium text-gray-600">Created Date</p>
+                <p className="text-gray-900">{new Date(viewingDispute.createdAt).toLocaleString()}</p>
+              </div>
+              <div className="pt-4 flex gap-2">
+                <button
+                  onClick={() => {
+                    setViewingDispute(null);
+                    setEditingDispute(viewingDispute);
+                  }}
+                  className="flex-1 bg-emerald-600 text-white px-4 py-2 rounded-lg hover:bg-emerald-700 transition"
+                >
+                  Resolve Dispute
+                </button>
+                <button
+                  onClick={() => setViewingDispute(null)}
+                  className="flex-1 bg-gray-200 text-gray-900 px-4 py-2 rounded-lg hover:bg-gray-300 transition"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit/Resolve Dispute Modal */}
+      {editingDispute && (
+        <ResolveDisputeModal
+          dispute={editingDispute}
+          isLoading={isLoading}
+          onResolve={(status) => handleResolveDispute(editingDispute, status)}
+          onClose={() => setEditingDispute(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+// Resolve Dispute Modal Component
+function ResolveDisputeModal({
+  dispute,
+  isLoading,
+  onResolve,
+  onClose,
+}: {
+  dispute: Dispute;
+  isLoading: boolean;
+  onResolve: (status: 'resolved' | 'refunded') => void;
+  onClose: () => void;
+}) {
+  const [resolution, setResolution] = useState<'resolved' | 'refunded'>('resolved');
+  const [notes, setNotes] = useState('');
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!notes.trim()) {
+      alert('Please add resolution notes');
+      return;
+    }
+    // Here you would call the API to resolve the dispute with notes
+    // For now, just trigger the resolution
+    onResolve(resolution);
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+      <div className="bg-white rounded-lg shadow-lg max-w-md w-full">
+        <div className="p-6 border-b border-gray-200 flex items-center justify-between">
+          <h3 className="text-lg font-bold text-gray-900">Resolve Dispute</h3>
+          <button onClick={onClose} className="text-gray-500 hover:text-gray-700" disabled={isLoading}>
+            <X size={24} />
+          </button>
+        </div>
+        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-900 mb-1">Order ID (Read-only)</label>
+            <input
+              type="text"
+              value={dispute.orderId}
+              disabled
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg bg-gray-50 text-gray-600"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-900 mb-1">Amount (Read-only)</label>
+            <input
+              type="text"
+              value={`$${dispute.amount}`}
+              disabled
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg bg-gray-50 text-gray-600"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-900 mb-1">Resolution Type</label>
+            <select
+              value={resolution}
+              onChange={(e) => setResolution(e.target.value as 'resolved' | 'refunded')}
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+              disabled={isLoading}
+            >
+              <option value="resolved">Mark as Resolved</option>
+              <option value="refunded">Issue Refund</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-900 mb-1">Resolution Notes *</label>
+            <textarea
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Explain how this dispute was resolved..."
+              rows={4}
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+              disabled={isLoading}
+              required
+            />
+          </div>
+          <div className="flex gap-3 pt-4">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={isLoading}
+              className="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isLoading}
+              className="flex-1 px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition disabled:bg-emerald-400"
+            >
+              {isLoading ? 'Resolving...' : 'Resolve Dispute'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
 // Event Management Component
 function EventManagement({ events: initialEvents, onRefresh }: { events: Event[]; onRefresh: () => void }) {
   const [events, setEvents] = useState(initialEvents);
@@ -2023,6 +3026,7 @@ export default function AdminDashboard() {
   const [users, setUsers] = useState<User[]>([]);
   const [events, setEvents] = useState<Event[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
+  const [payments, setPayments] = useState<Payment[]>([]);
   const [disputes] = useState<Dispute[]>([]);
   const [stats, setStats] = useState({
     totalUsers: 0,
@@ -2040,7 +3044,7 @@ export default function AdminDashboard() {
   async function loadData() {
     setLoading(true);
     try {
-      const [usersRes, statsRes, eventsRes, bookingsRes] = await Promise.allSettled([
+      const [usersRes, statsRes, eventsRes, bookingsRes, paymentsRes] = await Promise.allSettled([
         adminApi<{ users: User[] }>('listUsers').catch(() => ({ users: [] })),
         adminApi<any>('platformAnalytics').catch(() => ({
           totals: { bookings: 0, revenue: 0 },
@@ -2048,6 +3052,7 @@ export default function AdminDashboard() {
         })),
         adminApi<{ events: Event[] }>('listEvents').catch(() => ({ events: [] })),
         adminApi<{ bookings: Booking[] }>('listBookings').catch(() => ({ bookings: [] })),
+        adminApi<{ payments: Payment[] }>('listPayments').catch(() => ({ payments: [] })),
       ]);
 
       if (usersRes.status === 'fulfilled') {
@@ -2060,6 +3065,10 @@ export default function AdminDashboard() {
 
       if (bookingsRes.status === 'fulfilled') {
         setBookings(bookingsRes.value.bookings || []);
+      }
+
+      if (paymentsRes.status === 'fulfilled') {
+        setPayments(paymentsRes.value.payments || []);
       }
 
       if (statsRes.status === 'fulfilled') {
@@ -2225,12 +3234,7 @@ export default function AdminDashboard() {
             <BookingManagement bookings={bookings} onRefresh={loadData} />
           ) : activeTab === 'payments' ? (
             // Payments Tab
-            <div className="bg-white rounded-lg shadow p-6">
-              <h3 className="text-lg font-bold text-gray-900 mb-6">Payment Tracking</h3>
-              <div className="text-center py-12 text-gray-500">
-                <p>Payment details coming soon</p>
-              </div>
-            </div>
+            <PaymentManagement payments={payments} onRefresh={loadData} />
           ) : activeTab === 'disputes' ? (
             // Disputes Tab
             <div className="bg-white rounded-lg shadow p-6 border border-gray-100">
