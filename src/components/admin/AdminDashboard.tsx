@@ -3027,7 +3027,7 @@ export default function AdminDashboard() {
   const [events, setEvents] = useState<Event[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
-  const [disputes] = useState<Dispute[]>([]);
+  const [disputes, setDisputes] = useState<Dispute[]>([]);
   const [stats, setStats] = useState({
     totalUsers: 0,
     totalEvents: 0,
@@ -3044,7 +3044,7 @@ export default function AdminDashboard() {
   async function loadData() {
     setLoading(true);
     try {
-      const [usersRes, statsRes, eventsRes, bookingsRes, paymentsRes] = await Promise.allSettled([
+      const [usersRes, statsRes, eventsRes, bookingsRes, paymentsRes, disputesRes] = await Promise.allSettled([
         adminApi<{ users: User[] }>('listUsers').catch(() => ({ users: [] })),
         adminApi<any>('platformAnalytics').catch(() => ({
           totals: { bookings: 0, revenue: 0 },
@@ -3053,6 +3053,7 @@ export default function AdminDashboard() {
         adminApi<{ events: Event[] }>('listEvents').catch(() => ({ events: [] })),
         adminApi<{ bookings: Booking[] }>('listBookings').catch(() => ({ bookings: [] })),
         adminApi<{ payments: Payment[] }>('listPayments').catch(() => ({ payments: [] })),
+        adminApi<{ disputes: Dispute[] }>('listDisputes').catch(() => ({ disputes: [] })),
       ]);
 
       if (usersRes.status === 'fulfilled') {
@@ -3069,6 +3070,10 @@ export default function AdminDashboard() {
 
       if (paymentsRes.status === 'fulfilled') {
         setPayments(paymentsRes.value.payments || []);
+      }
+
+      if (disputesRes.status === 'fulfilled') {
+        setDisputes(disputesRes.value.disputes || []);
       }
 
       if (statsRes.status === 'fulfilled') {
@@ -3237,49 +3242,7 @@ export default function AdminDashboard() {
             <PaymentManagement payments={payments} onRefresh={loadData} />
           ) : activeTab === 'disputes' ? (
             // Disputes Tab
-            <div className="bg-white rounded-lg shadow p-6 border border-gray-100">
-              <h3 className="text-lg font-bold text-gray-900 mb-6">Dispute Management</h3>
-              {disputes.length === 0 ? (
-                <div className="text-center py-12 text-gray-500">
-                  <p>No disputes at this time</p>
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full">
-                    <thead>
-                      <tr className="border-b border-gray-200 bg-gray-50">
-                        <th className="px-6 py-4 text-left text-sm font-semibold text-gray-900">Order ID</th>
-                        <th className="px-6 py-4 text-left text-sm font-semibold text-gray-900">User</th>
-                        <th className="px-6 py-4 text-left text-sm font-semibold text-gray-900">Amount</th>
-                        <th className="px-6 py-4 text-left text-sm font-semibold text-gray-900">Status</th>
-                        <th className="px-6 py-4 text-left text-sm font-semibold text-gray-900">Date</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {disputes.map((dispute) => (
-                        <tr key={dispute.id} className="border-b border-gray-100 hover:bg-gray-50">
-                          <td className="px-6 py-4 text-sm text-gray-900">{dispute.orderId}</td>
-                          <td className="px-6 py-4 text-sm text-gray-700">{dispute.userId}</td>
-                          <td className="px-6 py-4 text-sm text-gray-700">${dispute.amount}</td>
-                          <td className="px-6 py-4 text-sm">
-                            <span className={`px-3 py-1 rounded-full text-xs font-medium ${
-                              dispute.status === 'resolved'
-                                ? 'bg-green-100 text-green-700'
-                                : dispute.status === 'refunded'
-                                ? 'bg-blue-100 text-blue-700'
-                                : 'bg-yellow-100 text-yellow-700'
-                            }`}>
-                              {dispute.status}
-                            </span>
-                          </td>
-                          <td className="px-6 py-4 text-sm text-gray-600">{new Date(dispute.createdAt).toLocaleDateString()}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
+            <DisputeManagement disputes={disputes} onRefresh={loadData} />
           ) : activeTab === 'support' ? (
             // Support Tab
             <div className="bg-white rounded-lg shadow p-6">
