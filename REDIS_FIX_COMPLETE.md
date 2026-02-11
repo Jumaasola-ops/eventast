@@ -80,11 +80,13 @@ All functions continue to use the in-memory cache fallback when Redis is unavail
 ### 1. **Set Vercel Environment Variables** (REQUIRED)
 The code will no longer work in production without these variables set in Vercel:
 
-Go to **Vercel Dashboard → Project Settings → Environment Variables** and add:
-- `REDIS_HOST` = `redis-16392.c212.ap-south-1-1.ec2.cloud.redislabs.com`
-- `REDIS_PORT` = `16392`
+Go to **Vercel Dashboard → Project Settings → Environment Variables** and add your Redis credentials:
+- `REDIS_HOST` = `your-redis-host`
+- `REDIS_PORT` = `your-redis-port`
 - `REDIS_USERNAME` = `default`
-- `REDIS_PASSWORD` = `JEUXaUbaXONR2d9D1JPUdCKPhGgqn2w6`
+- `REDIS_PASSWORD` = `your-redis-password`
+
+⚠️ **SECURITY:** Replace with your actual credentials from RedisLabs/Redis Cloud dashboard
 
 Apply to: **Production, Preview, Development**
 

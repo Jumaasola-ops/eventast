@@ -138,14 +138,16 @@ created_at (timestamp)
 All credentials are stored in `.env.local` (never commit this file):
 
 ```env
-# Supabase API
+# Supabase API - Get from Supabase Dashboard → Settings → API
 NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJ...
-SUPABASE_SERVICE_ROLE_KEY=eyJ...
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
+SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
 
-# PostgreSQL direct connection (from Supabase)
+# PostgreSQL direct connection (from Supabase Dashboard → Database → Connection Pooling)
 DATABASE_URL=postgresql://user:pass@host:6543/postgres
 ```
+
+⚠️ **NEVER commit actual secrets to version control**
 
 ## 🔐 Security Notes
 

@@ -117,12 +117,14 @@ npm run dev
 
 ## Environment Variables
 
-Your `.env.local` already has the required keys:
+Add these keys to your `.env.local` file (get values from Google Cloud Console):
 ```
-NEXT_PUBLIC_GOOGLE_CLIENT_ID=736342106879-3j03qhuoqh1lrqhi54jd0ms9o8o4ortm.apps.googleusercontent.com
-GOOGLE_CLIENT_SECRET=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
-GOOGLE_PROJECT_ID=eventast-e72d0
+NEXT_PUBLIC_GOOGLE_CLIENT_ID=<your-client-id>
+GOOGLE_CLIENT_SECRET=<your-client-secret>
+GOOGLE_PROJECT_ID=<your-project-id>
 ```
+
+**⚠️ SECURITY NOTE:** Never commit secrets to version control. Use `.env.local` (git-ignored) for local development and set environment variables in Vercel dashboard for production.
 
 ## Troubleshooting
 
