@@ -729,8 +729,8 @@ function EventManagement({ events: initialEvents, onRefresh }: { events: Event[]
       (filterStatus === '' || e.status === filterStatus)
     )
     .sort((a, b) => {
-      let aVal: any = a[sortField];
-      let bVal: any = b[sortField];
+      const aVal: any = a[sortField];
+      const bVal: any = b[sortField];
       const direction = sortOrder === 'asc' ? 1 : -1;
       if (typeof aVal === 'string' && typeof bVal === 'string') {
         return aVal.localeCompare(bVal) * direction;
