@@ -3,7 +3,7 @@
 import { useRef, useState, useCallback, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/hooks/useAuth';
-import { Smartphone, AlertCircle, Home } from 'lucide-react';
+import { Smartphone, AlertCircle, Home, CheckCircle, AlertTriangle, Key } from 'lucide-react';
 
 export default function ScanTicketsPage() {
   const router = useRouter();
@@ -95,18 +95,32 @@ export default function ScanTicketsPage() {
       setError(null);
       setCheckInMessage(null);
       setResult(null);
+      
+      // Validate EventAST ticket format
+      if (!isEventASTTicket(foundCode)) {
+        setError('Invalid ticket format. Only EventAST (EVTAST_*) tickets are accepted.');
+        return;
+      }
+      
       const url = `/backend/bookings/${encodeURIComponent(foundCode)}${performCheckIn ? '?checkIn=true' : ''}`;
       const res = await fetch(url, { method: 'GET' });
       const isJson = res.headers.get('content-type')?.includes('application/json');
       const json = isJson ? await res.json() : null;
-      if (!res.ok) throw new Error((json && (json as any).error) || 'Lookup failed');
+      if (!res.ok) {
+        const errorMsg = (json && (json as any).error) || 'Lookup failed';
+        // Check if it's a not found error
+        if (res.status === 404) {
+          throw new Error('EventAST ticket not found. Please verify the ticket code.');
+        }
+        throw new Error(errorMsg);
+      }
       if (!isJson) throw new Error('Unexpected response');
 
       if (performCheckIn && json.checkInResult) {
         if (json.checkInResult.previouslyCheckedIn) {
-          setCheckInMessage(`⚠️ Already checked in on ${new Date(json.checkInResult.checkedInAt).toLocaleString()}`);
+          setCheckInMessage(`Already checked in on ${new Date(json.checkInResult.checkedInAt).toLocaleString()}`);
         } else {
-          setCheckInMessage('✅ Checked in successfully!');
+          setCheckInMessage('Checked in successfully!');
           setScannedCount((c) => c + 1);
         }
       }
@@ -180,13 +194,13 @@ export default function ScanTicketsPage() {
     
     // Check if mobile device
     if (!isMobile) {
-      setError('⚠️ QR scanning is only available on mobile devices. Please use a smartphone or tablet to scan tickets.');
+      setError('QR scanning is only available on mobile devices. Please use a smartphone or tablet to scan tickets.');
       return;
     }
     
     // Check camera availability
     if (hasCamera === false) {
-      setError('❌ No camera found on this device. Please ensure you have a camera and granted permission.');
+      setError('No camera found on this device. Please ensure you have a camera and granted permission.');
       return;
     }
     
@@ -206,13 +220,13 @@ export default function ScanTicketsPage() {
       
       // Provide specific error messages based on error type
       if (msg.includes('NotAllowedError') || msg.includes('PermissionDenied')) {
-        setError('❌ Camera permission denied. Please allow camera access in your device settings.');
+        setError('Camera permission denied. Please allow camera access in your device settings.');
       } else if (msg.includes('NotFoundError') || msg.includes('NotAvailable')) {
-        setError('❌ No camera available on this device.');
+        setError('No camera available on this device.');
       } else if (msg.includes('NotSupportedError')) {
-        setError('❌ Your browser does not support camera access. Try using Chrome, Firefox, or Safari.');
+        setError('Your browser does not support camera access. Try using Chrome, Firefox, or Safari.');
       } else {
-        setError(`❌ Camera error: ${msg}`);
+        setError(`Camera error: ${msg}`);
       }
       
       setScanning(false);
@@ -344,9 +358,12 @@ export default function ScanTicketsPage() {
 
           {/* Manual Entry as fallback */}
           <div className="bg-white rounded-xl p-6 border border-gray-200 shadow-sm">
-            <h2 className="text-lg font-semibold text-gray-900 mb-3">🔑 Manual Entry (Desktop-ready)</h2>
+            <h2 className="text-lg font-semibold text-gray-900 mb-3 flex items-center gap-2">
+              <Key size={20} />
+              Manual Entry (Desktop-ready)
+            </h2>
             <p className="text-sm text-gray-600 mb-4">
-              You can manually enter ticket codes on any device below. Alternatively, use a smartphone to access the full QR scanner.
+              You can manually enter EventAST ticket codes on any device below. Alternatively, use a smartphone to access the full QR scanner.
             </p>
             <form
               onSubmit={(e) => {
@@ -364,7 +381,7 @@ export default function ScanTicketsPage() {
             >
               <input
                 type="text"
-                placeholder="Paste ticket code (e.g., TKT_abc1234)"
+                placeholder="Paste EventAST ticket: EVTAST_abc1234"
                 className="flex-1 px-4 py-3 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
               />
               <button
@@ -375,7 +392,6 @@ export default function ScanTicketsPage() {
               </button>
             </form>
 
-            {/* Result Section */}
             {result && (
               <div className="mt-6 rounded-lg border-2 border-emerald-200 bg-emerald-50/50 p-4 space-y-3">
                 <div className="flex items-start justify-between">
@@ -387,19 +403,24 @@ export default function ScanTicketsPage() {
                   </div>
                   {result.booking?.checkedInAt && (
                     <div className="text-right">
-                      <div className="text-2xl">✓</div>
+                      <CheckCircle size={24} className="text-emerald-600" />
                     </div>
                   )}
                 </div>
                 {checkInMessage && (
                   <div
-                    className={`p-2 rounded text-sm ${
+                    className={`p-2 rounded text-sm flex items-start gap-2 ${
                       checkInMessage.includes('Already')
                         ? 'bg-yellow-100 text-yellow-800'
                         : 'bg-green-100 text-green-800'
                     }`}
                   >
-                    {checkInMessage}
+                    {checkInMessage.includes('Already') ? (
+                      <AlertTriangle size={16} className="flex-shrink-0 mt-0.5" />
+                    ) : (
+                      <CheckCircle size={16} className="flex-shrink-0 mt-0.5" />
+                    )}
+                    <span>{checkInMessage}</span>
                   </div>
                 )}
               </div>
@@ -445,7 +466,7 @@ export default function ScanTicketsPage() {
                   scanning ? 'bg-emerald-600/50 cursor-not-allowed' : 'bg-emerald-600 hover:bg-emerald-700 active:scale-95'
                 }`}
               >
-                {scanning ? '● Scanning…' : 'Start Scanning'}
+                {scanning ? 'Scanning...' : 'Start Scanning'}
               </button>
               <button
                 onClick={() => {
@@ -459,7 +480,8 @@ export default function ScanTicketsPage() {
             </div>
 
             {error && (
-              <div className="p-3 rounded-lg bg-red-50 border border-red-200">
+              <div className="p-3 rounded-lg bg-red-50 border border-red-200 flex items-start gap-2">
+                <AlertCircle size={18} className="text-red-600 flex-shrink-0 mt-0.5" />
                 <p className="text-sm text-red-700">{error}</p>
               </div>
             )}
@@ -468,10 +490,12 @@ export default function ScanTicketsPage() {
           </div>
         </div>
 
-        {/* Manual Lookup Section */}
         <div className="rounded-2xl border border-emerald-900/10 bg-white shadow-sm p-6">
-          <h2 className="text-lg font-semibold text-emerald-900 mb-3">Manual Entry</h2>
-          <p className="text-sm text-emerald-700/80 mb-4">Paste ticket code to look up and check in</p>
+            <h2 className="text-lg font-semibold text-emerald-900 mb-3 flex items-center gap-2">
+              <Key size={20} />
+              Manual Entry
+            </h2>
+          <p className="text-sm text-emerald-700/80 mb-4">Paste EventAST ticket code to look up and check in attendees</p>
 
           <form
             onSubmit={(e) => {
@@ -489,7 +513,7 @@ export default function ScanTicketsPage() {
           >
             <input
               type="text"
-              placeholder="Paste ticket code (e.g., TKT_abc1234)"
+              placeholder="Paste EventAST ticket: EVTAST_abc1234"
               className="flex-1 px-4 py-3 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
             />
             <button
@@ -514,20 +538,25 @@ export default function ScanTicketsPage() {
               </div>
               {result.booking?.checkedInAt && (
                 <div className="text-right">
-                  <div className="text-3xl">✓</div>
-                  <div className="text-xs text-emerald-600 font-medium">Checked In</div>
+                  <CheckCircle size={32} className="text-emerald-600" />
+                  <div className="text-xs text-emerald-600 font-medium mt-1">Checked In</div>
                 </div>
               )}
             </div>
 
             {checkInMessage && (
               <div
-                className={`p-3 rounded-lg ${
+                className={`p-3 rounded-lg flex items-start gap-2 ${
                   checkInMessage.includes('Already')
                     ? 'bg-yellow-100 border border-yellow-300 text-yellow-800'
                     : 'bg-green-100 border border-green-300 text-green-800'
                 }`}
               >
+                {checkInMessage.includes('Already') ? (
+                  <AlertTriangle size={18} className="flex-shrink-0 mt-0.5" />
+                ) : (
+                  <CheckCircle size={18} className="flex-shrink-0 mt-0.5" />
+                )}
                 <p className="text-sm font-medium">{checkInMessage}</p>
               </div>
             )}
@@ -569,8 +598,13 @@ export default function ScanTicketsPage() {
   );
 }
 
+function isEventASTTicket(code: string): boolean {
+  // EventAST tickets must match the pattern EVTAST_[A-Z0-9]+
+  return /^EVTAST_[A-Z0-9]+$/i.test(code);
+}
+
 function extractCodeFromText(text: string): string | null {
-  // Look for patterns like TKT_xxxxx or similar
-  const match = text.match(/TKT_[A-Z0-9]+/i);
+  // Look for EventAST ticket patterns: EVTAST_xxxxx
+  const match = text.match(/EVTAST_[A-Z0-9]+/i);
   return match ? match[0].toUpperCase() : null;
 }
