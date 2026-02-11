@@ -398,7 +398,9 @@ export default async function generateTicket(data) {
   const outputPath = path.resolve(baseDir, fileName)
   
   // Security check: ensure the resolved path is within the base directory
-  if (!outputPath.startsWith(baseDir)) {
+  // Use relative path to detect traversal attempts (works cross-platform)
+  const relativePath = path.relative(baseDir, outputPath)
+  if (relativePath.startsWith('..') || path.isAbsolute(relativePath)) {
     throw new Error('Invalid file path: attempted path traversal detected')
   }
 
