@@ -7,6 +7,15 @@ function uid(prefix = 'id') {
   return `${prefix}_${Math.random().toString(36).slice(2, 9)}`.toUpperCase();
 }
 
+function generateTicketCode(transactionId?: string): string {
+  // Start with E_AST prefix
+  // If transaction ID provided, use first 6 chars
+  // Add 4-char random suffix for uniqueness
+  const txnPart = transactionId ? transactionId.replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase() : Math.random().toString(36).slice(2, 6).toUpperCase();
+  const randomSuffix = Math.random().toString(36).slice(2, 6).toUpperCase();
+  return `E_AST_${txnPart}_${randomSuffix}`;
+}
+
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
@@ -24,7 +33,7 @@ export async function POST(req: NextRequest) {
         if (eventResult.rows.length === 0) return NextResponse.json({ error: 'Event not found' }, { status: 404 });
         const event = eventResult.rows[0];
 
-        const code = uid('TKT');
+        const code = generateTicketCode();
         await ensurePerEventTables(eventId);
 
         // Insert into per-event bookings table via Postgres client

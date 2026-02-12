@@ -8,27 +8,27 @@ import { useAuth } from '@/hooks/useAuth';
 // Dynamic imports for code splitting - reduces initial bundle size
 const MyBookings = dynamic(() => import('../../components/dashboard/MyBookings'), {
   loading: () => <DashboardSkeleton />,
-  ssr: true,
+  ssr: false,
 });
 
 const ETickets = dynamic(() => import('../../components/dashboard/ETickets'), {
   loading: () => <DashboardSkeleton />,
-  ssr: true,
+  ssr: false,
 });
 
 const PaymentHistory = dynamic(() => import('../../components/dashboard/PaymentHistory'), {
   loading: () => <DashboardSkeleton />,
-  ssr: true,
+  ssr: false,
 });
 
 const ProfileManagement = dynamic(() => import('../../components/dashboard/ProfileManagement'), {
   loading: () => <DashboardSkeleton />,
-  ssr: true,
+  ssr: false,
 });
 
 const MyEvents = dynamic(() => import('../../components/dashboard/MyEvents'), {
   loading: () => <DashboardSkeleton />,
-  ssr: true,
+  ssr: false,
 });
 
 // Skeleton loader for better UX during dynamic component loading
@@ -48,6 +48,7 @@ export default function Dashboard() {
   const [activeTab, setActiveTab] = useState<DashboardTab>('events');
   const [displayEmail, setDisplayEmail] = useState('');
   const [initials, setInitials] = useState('U');
+  const [loadedTabs, setLoadedTabs] = useState<Set<DashboardTab>>(new Set(['events']));
 
   useEffect(() => {
     if (!loading) {
@@ -77,7 +78,16 @@ export default function Dashboard() {
     { id: 'profile', label: 'Profile', icon: <PersonRounded fontSize="small" /> },
   ];
 
+  const handleTabChange = (tab: DashboardTab) => {
+    setActiveTab(tab);
+    setLoadedTabs(prev => new Set([...prev, tab]));
+  };
+
   const renderTabContent = () => {
+    if (!loadedTabs.has(activeTab)) {
+      return <DashboardSkeleton />;
+    }
+    
     switch (activeTab) {
       case 'events':
         return <MyEvents />;
@@ -134,7 +144,7 @@ export default function Dashboard() {
               </div>
             </div>
           </div>
-        </div>
+        </div>handleTabChange
 
         {/* Navigation Tabs */}
         <div className="bg-white border-b">

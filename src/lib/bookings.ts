@@ -6,6 +6,15 @@ function uid(prefix = 'id') {
   return `${prefix}_${Math.random().toString(36).slice(2, 9)}`.toUpperCase();
 }
 
+function generateTicketCode(transactionId?: string): string {
+  // Start with E_AST prefix
+  // If transaction ID provided, use first 6 chars
+  // Add 4-char random suffix for uniqueness
+  const txnPart = transactionId ? transactionId.replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase() : Math.random().toString(36).slice(2, 6).toUpperCase();
+  const randomSuffix = Math.random().toString(36).slice(2, 6).toUpperCase();
+  return `E_AST_${txnPart}_${randomSuffix}`;
+}
+
 export type FinalizeResult = {
   booking: {
     code: string;
@@ -109,7 +118,7 @@ export async function finalizeBookingFromSession(params: {
     const safeId = eventId.replace(/[^a-zA-Z0-9_-]/g, '');
     const bookingsTable = `e_${safeId}_bookings`;
 
-    const code = uid('TKT');
+    const code = generateTicketCode(params.providerReference);
     const price = Number(session.price);
     const quantity = Number(session.quantity);
     const total = Number(session.total);

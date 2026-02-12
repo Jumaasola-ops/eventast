@@ -9,8 +9,8 @@ export default function Navigation() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const pathname = usePathname();
 
-  // Hide navigation on admin page
-  if (pathname === "/admin") {
+  // Hide navigation on admin page and scan pages
+  if (pathname === "/admin" || pathname.includes("/scan")) {
     return null;
   }
 

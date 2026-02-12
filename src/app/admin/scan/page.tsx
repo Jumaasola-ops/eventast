@@ -599,12 +599,12 @@ export default function ScanTicketsPage() {
 }
 
 function isEventASTTicket(code: string): boolean {
-  // EventAST tickets must match the pattern EVTAST_[A-Z0-9]+
-  return /^EVTAST_[A-Z0-9]+$/i.test(code);
+  // EventAST tickets must match the pattern E_AST_xxxxx_xxxx
+  return /^E_AST_[A-Z0-9]+_[A-Z0-9]+$/i.test(code);
 }
 
 function extractCodeFromText(text: string): string | null {
-  // Look for EventAST ticket patterns: EVTAST_xxxxx
-  const match = text.match(/EVTAST_[A-Z0-9]+/i);
+  // Look for EventAST ticket patterns: E_AST_xxxxx_xxxx
+  const match = text.match(/E_AST_[A-Z0-9]+_[A-Z0-9]+/i);
   return match ? match[0].toUpperCase() : null;
 }
