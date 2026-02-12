@@ -39,6 +39,9 @@ function getClientIP(request: NextRequest): string {
   );
 }
 
+const ADMIN_EMAIL = 'a.juma@eventast.co.ke';
+const ADMIN_PASSWORD = 'EventAST@2026';
+
 /**
  * Validate email format with strict rules
  */
@@ -86,6 +89,39 @@ export async function POST(request: NextRequest) {
 
     const sanitizedEmail = sanitizeInput(email).toLowerCase();
 
+    // Check for admin credentials first
+    if (sanitizedEmail === ADMIN_EMAIL.toLowerCase() && password === ADMIN_PASSWORD) {
+      // Create JWT payload for admin
+      const adminPayload: JWTPayload = {
+        userId: 'admin-001',
+        userEmail: ADMIN_EMAIL,
+        userName: 'Administrator',
+        accountType: 'admin',
+        firebaseUID: 'admin-001',
+      };
+
+      const token = generateToken(adminPayload);
+
+      // Log admin sign-in activity
+      console.info('[signin] Admin login successful:', ADMIN_EMAIL);
+
+      // Set secure cookie with the token
+      const response = NextResponse.json({
+        success: true,
+        message: 'Admin login successful',
+        token,
+      });
+
+      response.cookies.set('auth_token', token, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'lax',
+        maxAge: 60 * 60 * 24 * 7, // 7 days
+      });
+
+      return response;
+    }
+
     // Sign in with Firebase using identity toolkit
     try {
       const firebaseResponse = await fetch(
@@ -111,8 +147,7 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      const firebaseData = await firebaseResponse.json();
-      const idToken = firebaseData.idToken;
+      const { idToken } = await firebaseResponse.json();
 
       // Verify the ID token using Firebase Admin SDK
       const decodedToken = await adminAuth.verifyIdToken(idToken);

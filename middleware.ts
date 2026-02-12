@@ -3,6 +3,7 @@ import { verifyToken } from '@/lib/jwt';
 
 // Protected routes that require authentication
 const PROTECTED_ROUTES = [
+  '/admin',
   '/dashboard',
   '/organizer',
   '/api/admin',
@@ -11,9 +12,11 @@ const PROTECTED_ROUTES = [
 ];
 
 // Public routes (no auth needed)
-const PUBLIC_ROUTES = [
+const _PUBLIC_ROUTES = [
   '/auth',
   '/sign-in',
+  '/admin/login',
+  '/login/admin',
   '/sign-up',
   '/',
   '/about',
@@ -21,7 +24,7 @@ const PUBLIC_ROUTES = [
 ];
 
 export function middleware(request: NextRequest) {
-  const pathname = request.nextUrl.pathname;
+  const { pathname } = request.nextUrl;
 
   // Check if route is protected
   const isProtectedRoute = PROTECTED_ROUTES.some(route => pathname.startsWith(route));
@@ -35,7 +38,8 @@ export function middleware(request: NextRequest) {
 
   // If no token and route is protected, redirect to signin
   if (!token) {
-    return NextResponse.redirect(new URL('/auth', request.url));
+    const redirectTo = pathname.startsWith('/admin') ? '/login/admin' : '/auth';
+    return NextResponse.redirect(new URL(redirectTo, request.url));
   }
 
   // Verify token validity

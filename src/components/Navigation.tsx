@@ -4,13 +4,28 @@ import { usePathname } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import { Menu, X, User, Calendar, Home, Info, Plus } from "lucide-react";
+import { useAuth } from '@/hooks/useAuth';
+
+function AdminLink({ onClick }: { onClick?: () => void }) {
+  const { isAuthenticated } = useAuth();
+  const href = isAuthenticated ? '/admin' : '/login/admin';
+  return (
+    <Link
+      href={href}
+      onClick={onClick}
+      className="text-gray-700 hover:text-emerald-600 px-3 py-2 rounded-md text-sm font-medium transition-colors duration-200"
+    >
+      Admin
+    </Link>
+  );
+}
 
 export default function Navigation() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const pathname = usePathname();
 
-  // Hide navigation on admin page and scan pages
-  if (pathname === "/admin" || pathname.includes("/scan")) {
+  // Hide navigation on admin pages, auth pages, and scan pages
+  if (pathname.startsWith("/admin") || pathname.startsWith("/login/admin") || pathname.includes("/scan")) {
     return null;
   }
 
@@ -69,6 +84,8 @@ export default function Navigation() {
 
           {/* Desktop Auth Buttons */}
           <div className="hidden md:flex items-center space-x-4">
+            {/* Admin link: if unauthenticated point to /admin/login, otherwise /admin */}
+            <AdminLink />
             <Link href="/sign-in" className="text-gray-700 hover:text-emerald-600 px-3 py-2 rounded-md text-sm font-medium transition-colors duration-200">
               Sign In
             </Link>
@@ -113,6 +130,7 @@ export default function Navigation() {
           {/* Mobile Auth Buttons */}
           <div className="pt-4 pb-3 border-t border-gray-200">
             <div className="space-y-2">
+              <AdminLink onClick={closeMenu} />
               <Link 
                 href="/sign-in" 
                 className="w-full text-left text-gray-700 hover:text-emerald-600 hover:bg-gray-50 block px-3 py-2 rounded-md text-base font-medium transition-colors duration-200"
