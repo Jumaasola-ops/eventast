@@ -144,7 +144,7 @@ export default function Dashboard() {
               </div>
             </div>
           </div>
-        </div>handleTabChange
+        </div>
 
         {/* Navigation Tabs */}
         <div className="bg-white border-b">
@@ -153,7 +153,7 @@ export default function Dashboard() {
               {tabs.map((tab) => (
                 <button
                   key={tab.id}
-                  onClick={() => setActiveTab(tab.id as DashboardTab)}
+                  onClick={() => handleTabChange(tab.id as DashboardTab)}
                   className={`py-4 px-1 border-b-2 font-medium text-sm flex items-center space-x-2 transition-colors ${
                     activeTab === tab.id
                       ? 'border-blue-500 text-green-600'

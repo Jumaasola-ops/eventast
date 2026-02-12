@@ -2,10 +2,6 @@ import { ensureBaseTables, ensurePerEventTables, getPg, supabase } from './supab
 import { sendTicketEmail } from './email';
 import { cachedQuery, clearCachePattern } from './cache';
 
-function uid(prefix = 'id') {
-  return `${prefix}_${Math.random().toString(36).slice(2, 9)}`.toUpperCase();
-}
-
 function generateTicketCode(transactionId?: string): string {
   // Start with E_AST prefix
   // If transaction ID provided, use first 6 chars

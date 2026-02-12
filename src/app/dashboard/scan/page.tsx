@@ -3,7 +3,7 @@
 import { useRef, useState, useCallback, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/hooks/useAuth';
-import { Smartphone, AlertCircle, Home } from 'lucide-react';
+import { Smartphone, AlertCircle, Home, AlertTriangle, CheckCircle, Clock } from 'lucide-react';
 
 export default function ScanTicketsPage() {
   const router = useRouter();
@@ -104,9 +104,9 @@ export default function ScanTicketsPage() {
 
       if (performCheckIn && json.checkInResult) {
         if (json.checkInResult.previouslyCheckedIn) {
-          setCheckInMessage(`⚠️ Already checked in on ${new Date(json.checkInResult.checkedInAt).toLocaleString()}`);
+          setCheckInMessage(`Already checked in on ${new Date(json.checkInResult.checkedInAt).toLocaleString()}`);
         } else {
-          setCheckInMessage('✅ Checked in successfully!');
+          setCheckInMessage('Checked in successfully!');
           setScannedCount((c) => c + 1);
         }
       }
@@ -180,13 +180,13 @@ export default function ScanTicketsPage() {
     
     // Check if mobile device
     if (!isMobile) {
-      setError('⚠️ QR scanning is only available on mobile devices. Please use a smartphone or tablet to scan tickets.');
+      setError('QR scanning is only available on mobile devices. Please use a smartphone or tablet to scan tickets.');
       return;
     }
     
     // Check camera availability
     if (hasCamera === false) {
-      setError('❌ No camera found on this device. Please ensure you have a camera and granted permission.');
+      setError('No camera found on this device. Please ensure you have a camera and granted permission.');
       return;
     }
     
@@ -206,13 +206,13 @@ export default function ScanTicketsPage() {
       
       // Provide specific error messages based on error type
       if (msg.includes('NotAllowedError') || msg.includes('PermissionDenied')) {
-        setError('❌ Camera permission denied. Please allow camera access in your device settings.');
+        setError('Camera permission denied. Please:\n1. Close any overlays or bubbles from other apps\n2. Go to Settings > Apps > Permissions > Camera and enable it\n3. Try again');
       } else if (msg.includes('NotFoundError') || msg.includes('NotAvailable')) {
-        setError('❌ No camera available on this device.');
-      } else if (msg.includes('NotSupportedError')) {
-        setError('❌ Your browser does not support camera access. Try using Chrome, Firefox, or Safari.');
+        setError('No camera available on this device.');
+      } else if (msg.includes('NotSupportedError') || msg.includes('cross-origin')) {
+        setError('Camera access not supported. Please ensure:\n1. You\'re using HTTPS (not HTTP)\n2. Your browser is Chrome, Firefox, or Safari\n3. The page is fully loaded');
       } else {
-        setError(`❌ Camera error: ${msg}`);
+        setError(`Camera error: ${msg}\n\nTry: Close other apps, ensure HTTPS, or use manual entry below.`);
       }
       
       setScanning(false);
@@ -459,8 +459,11 @@ export default function ScanTicketsPage() {
             </div>
 
             {error && (
-              <div className="p-3 rounded-lg bg-red-50 border border-red-200">
-                <p className="text-sm text-red-700">{error}</p>
+              <div className="p-4 rounded-lg bg-red-50 border border-red-200 space-y-3">
+                <div className="flex gap-3">
+                  <AlertTriangle className="w-5 h-5 text-red-600 flex-shrink-0 animate-pulse" />
+                  <p className="text-sm text-red-700 whitespace-pre-wrap flex-1">{error}</p>
+                </div>
               </div>
             )}
 
@@ -528,7 +531,14 @@ export default function ScanTicketsPage() {
                     : 'bg-green-100 border border-green-300 text-green-800'
                 }`}
               >
-                <p className="text-sm font-medium">{checkInMessage}</p>
+                <div className="flex items-start gap-2">
+                  {checkInMessage.includes('Already') ? (
+                    <Clock className="w-4 h-4 flex-shrink-0 mt-0.5" />
+                  ) : (
+                    <CheckCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+                  )}
+                  <p className="text-sm font-medium">{checkInMessage}</p>
+                </div>
               </div>
             )}
 

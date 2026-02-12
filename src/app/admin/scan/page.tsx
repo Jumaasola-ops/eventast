@@ -220,13 +220,13 @@ export default function ScanTicketsPage() {
       
       // Provide specific error messages based on error type
       if (msg.includes('NotAllowedError') || msg.includes('PermissionDenied')) {
-        setError('Camera permission denied. Please allow camera access in your device settings.');
+        setError('Camera permission denied. Please:\n1. Close any overlays or bubbles from other apps\n2. Go to Settings > Apps > Permissions > Camera and enable it\n3. Try again');
       } else if (msg.includes('NotFoundError') || msg.includes('NotAvailable')) {
         setError('No camera available on this device.');
-      } else if (msg.includes('NotSupportedError')) {
-        setError('Your browser does not support camera access. Try using Chrome, Firefox, or Safari.');
+      } else if (msg.includes('NotSupportedError') || msg.includes('cross-origin')) {
+        setError('Camera access not supported. Please ensure:\n1. You\'re using HTTPS (not HTTP)\n2. Your browser is Chrome, Firefox, or Safari\n3. The page is fully loaded');
       } else {
-        setError(`Camera error: ${msg}`);
+        setError(`Camera error: ${msg}\n\nTry: Close other apps, ensure HTTPS, or use manual entry below.`);
       }
       
       setScanning(false);
@@ -480,9 +480,11 @@ export default function ScanTicketsPage() {
             </div>
 
             {error && (
-              <div className="p-3 rounded-lg bg-red-50 border border-red-200 flex items-start gap-2">
-                <AlertCircle size={18} className="text-red-600 flex-shrink-0 mt-0.5" />
-                <p className="text-sm text-red-700">{error}</p>
+              <div className="p-4 rounded-lg bg-red-50 border border-red-200 space-y-3">
+                <div className="flex gap-3">
+                  <AlertTriangle className="w-5 h-5 text-red-600 flex-shrink-0 animate-pulse" />
+                  <p className="text-sm text-red-700 whitespace-pre-wrap flex-1">{error}</p>
+                </div>
               </div>
             )}
 
