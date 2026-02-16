@@ -37,7 +37,7 @@ export default function Navigation() {
     { name: "Home", href: "/", icon: Home },
     { name: "Events", href: "/events", icon: Calendar },
     { name: "About", href: "/about", icon: Info },
-    { name: "Create Event", href: "/events/create", icon: Plus, requiresAuth: true },
+    { name: "Fundraise", href: "/fundraise", icon: Plus, requiresAuth: true },
     { name: "Book Now", href: "/book", icon: Calendar, requiresAuth: true },
     { name: "Dashboard", href: "/dashboard", icon: User, requiresAuth: true },
   ];

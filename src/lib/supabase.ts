@@ -200,6 +200,46 @@ export async function ensureBaseTables(): Promise<void> {
       )
     `);
 
+    // Fundraising campaigns
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS fundraisers (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NOT NULL DEFAULT now(),
+        organizer_id text NULL,
+        organizer_email text NOT NULL,
+        title text NOT NULL,
+        slug text NOT NULL UNIQUE,
+        category text NULL,
+        story text NULL,
+        goal_amount numeric NOT NULL,
+        currency text NOT NULL DEFAULT 'KES',
+        cover_image_url text NULL,
+        status text NOT NULL DEFAULT 'draft',
+        metadata jsonb NULL
+      )
+    `);
+    await client.query('CREATE INDEX IF NOT EXISTS fundraisers_status_idx ON fundraisers (status)');
+    await client.query('CREATE INDEX IF NOT EXISTS fundraisers_created_at_idx ON fundraisers (created_at)');
+
+    // Individual donations per fundraiser
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS fundraiser_donations (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        created_at timestamptz NOT NULL DEFAULT now(),
+        fundraiser_id uuid NOT NULL REFERENCES fundraisers(id) ON DELETE CASCADE,
+        donor_name text NULL,
+        donor_message text NULL,
+        amount numeric NOT NULL,
+        currency text NOT NULL DEFAULT 'KES',
+        country text NULL,
+        payment_provider text NULL,
+        payment_reference text NULL,
+        is_public boolean NOT NULL DEFAULT true
+      )
+    `);
+    await client.query('CREATE INDEX IF NOT EXISTS fundraiser_donations_fundraiser_id_idx ON fundraiser_donations (fundraiser_id, created_at DESC)');
+
     await client.query('commit');
   } catch (e) {
     await client.query('rollback');
