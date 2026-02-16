@@ -12,10 +12,10 @@ import { ensureBaseTables, getPg } from '@/lib/supabase';
  */
 export async function GET(
   req: NextRequest,
-  { params }: { params: { code: string } }
+  { params }: { params: Promise<{ code: string }> }
 ) {
   try {
-    const { code } = params;
+    const { code } = await params;
     const url = new URL(req.url);
     const shouldCheckIn = url.searchParams.get('checkIn') === 'true';
 
@@ -28,12 +28,12 @@ export async function GET(
       return NextResponse.json({ error: 'Database not configured' }, { status: 500 });
     }
 
-    await pg.connect();
+    const client = await pg.connect();
     try {
       await ensureBaseTables();
 
       // 1. Lookup booking in bookings_index
-      const bookingRes = await pg.query(
+      const bookingRes = await client.query(
         `SELECT code, event_id, user_email, user_name, tier, price, quantity, total, payment_status, checked_in_at
          FROM bookings_index
          WHERE code = $1
@@ -64,7 +64,7 @@ export async function GET(
       }
 
       // 2. Lookup event details
-      const eventRes = await pg.query(
+      const eventRes = await client.query(
         `SELECT id, title, date, time, venue, category, description, banner_url, capacity, organizer, contact
          FROM events
          WHERE id = $1
@@ -101,7 +101,7 @@ export async function GET(
       // 4. If checkIn flag is set, update check-in status
       if (shouldCheckIn && !alreadyCheckedIn) {
         const now = new Date().toISOString();
-        await pg.query(
+        await client.query(
           `UPDATE bookings_index
            SET checked_in_at = $1, updated_at = now()
            WHERE code = $2`,
@@ -205,7 +205,7 @@ export async function GET(
         { status: 200 }
       );
     } finally {
-      await pg.end();
+      client.release();
     }
   } catch (e: unknown) {
     const message = e instanceof Error ? e.message : 'Failed to lookup booking';

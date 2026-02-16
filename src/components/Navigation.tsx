@@ -4,7 +4,6 @@ import { usePathname } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import { Menu, X, User, Calendar, Home, Info, Plus } from "lucide-react";
-import { useAuth } from '@/hooks/useAuth';
 
 
 export default function Navigation() {
@@ -69,18 +68,25 @@ export default function Navigation() {
             </div>
           </div>
 
-          {/* Desktop Auth Buttons */}
-          <div className="hidden md:flex items-center space-x-4">
-            <Link href="/sign-in" className="text-gray-700 hover:text-emerald-600 px-3 py-2 rounded-md text-sm font-medium transition-colors duration-200">
-              Sign In
-            </Link>
-            <Link href="/sign-up" className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-md text-sm font-medium transition-colors duration-200">
-              Sign Up
+          {/* Desktop Auth Button */}
+          <div className="hidden md:flex items-center">
+            <Link href="/sign-in" className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-emerald-600 to-lime-500 px-6 py-2.5 text-sm font-semibold text-white shadow-lg shadow-emerald-500/30 transition-all hover:shadow-xl hover:-translate-y-0.5">
+              <User className="w-4 h-4" />
+              My Account
             </Link>
           </div>
 
-          {/* Mobile menu button */}
-          <div className="md:hidden">
+          {/* Mobile menu and auth button */}
+          <div className="md:hidden flex items-center gap-2">
+            {/* Mobile circular profile button */}
+            <Link
+              href="/sign-in"
+              className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-gradient-to-r from-emerald-600 to-lime-500 text-white shadow-lg shadow-emerald-500/30 hover:shadow-xl transition-all"
+            >
+              <User className="w-5 h-5" />
+            </Link>
+            
+            {/* Mobile menu button */}
             <button
               onClick={toggleMenu}
               className="inline-flex items-center justify-center p-2 rounded-md text-gray-700 hover:text-emerald-600 hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-emerald-500 transition-colors duration-200"
@@ -111,26 +117,6 @@ export default function Navigation() {
               <span>{item.name}</span>
             </Link>
           ))}
-          
-          {/* Mobile Auth Buttons */}
-          <div className="pt-4 pb-3 border-t border-gray-200">
-            <div className="space-y-2">
-              <Link 
-                href="/sign-in" 
-                className="w-full text-left text-gray-700 hover:text-emerald-600 hover:bg-gray-50 block px-3 py-2 rounded-md text-base font-medium transition-colors duration-200"
-                onClick={closeMenu}
-              >
-                Sign In
-              </Link>
-              <Link 
-                href="/sign-up" 
-                className="w-full bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 rounded-md text-base font-medium transition-colors duration-200"
-                onClick={closeMenu}
-              >
-                Sign Up
-              </Link>
-            </div>
-          </div>
         </div>
       </div>
     </nav>

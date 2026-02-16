@@ -164,7 +164,7 @@ function OverviewContent() {
             headers: { 'Content-Type': 'application/json' },
           }),
           fetch('/backend/events'),
-          fetch('/backend/bookings'),
+          fetch('/api/bookings'),
         ]);
 
         if (usersRes.ok) setUsers(await usersRes.json());
@@ -624,7 +624,7 @@ function PaymentsContent() {
   useEffect(() => {
     const fetchBookings = async () => {
       try {
-        const res = await fetch('/backend/bookings');
+        const res = await fetch('/api/bookings');
         if (res.ok) {
           const data = await res.json();
           setBookings(Array.isArray(data) ? data : []);

@@ -7,6 +7,46 @@ function uid(prefix = 'id') {
   return `${prefix}_${Math.random().toString(36).slice(2, 9)}`.toUpperCase();
 }
 
+export async function GET(_req: NextRequest) {
+  try {
+    await ensureBaseTables();
+    const pg = getPg();
+    if (!pg) return NextResponse.json({ error: 'Database not configured' }, { status: 500 });
+
+    const client = await pg.connect();
+    try {
+      const res = await client.query(
+        `SELECT code, created_at, event_id, user_email, user_name, tier, price, quantity, total, payment_status, payment_method, payment_reference
+         FROM bookings_index
+         ORDER BY created_at DESC`
+      );
+
+      const bookings = res.rows.map((row: any) => ({
+        code: String(row.code),
+        createdAt: String(row.created_at),
+        eventId: String(row.event_id),
+        userEmail: String(row.user_email),
+        userName: row.user_name ? String(row.user_name) : null,
+        tier: String(row.tier),
+        price: Number(row.price),
+        quantity: Number(row.quantity),
+        total: Number(row.total),
+        paymentStatus: row.payment_status ? String(row.payment_status) : null,
+        paymentMethod: row.payment_method ? String(row.payment_method) : null,
+        paymentReference: row.payment_reference ? String(row.payment_reference) : null,
+      }));
+
+      return NextResponse.json(bookings);
+    } finally {
+      client.release();
+    }
+  } catch (e: unknown) {
+    const msg = e instanceof Error ? e.message : 'Failed to fetch bookings';
+    console.error('[GET /api/bookings]', msg);
+    return NextResponse.json({ error: msg }, { status: 500 });
+  }
+}
+
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();

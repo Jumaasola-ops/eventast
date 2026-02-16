@@ -102,7 +102,7 @@ export default function ScanTicketsPage() {
         return;
       }
       
-      const url = `/backend/bookings/${encodeURIComponent(foundCode)}${performCheckIn ? '?checkIn=true' : ''}`;
+      const url = `/api/bookings/${encodeURIComponent(foundCode)}${performCheckIn ? '?checkIn=true' : ''}`;
       const res = await fetch(url, { method: 'GET' });
       const isJson = res.headers.get('content-type')?.includes('application/json');
       const json = isJson ? await res.json() : null;

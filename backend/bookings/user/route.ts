@@ -36,9 +36,9 @@ export async function GET(req: NextRequest) {
     const pg = getPg();
     if (!pg) return NextResponse.json({ error: 'Database not configured' }, { status: 500 });
 
-    await pg.connect();
+    const client = await pg.connect();
     try {
-      const res = await pg.query(
+      const res = await client.query(
         `select code, created_at, event_id, user_email, user_name, tier, price, quantity, total, payment_status, payment_method, payment_reference
          from bookings_index
          where user_email = $1
@@ -49,7 +49,7 @@ export async function GET(req: NextRequest) {
       const eventIds = Array.from(new Set(res.rows.map((r: BookingIdxRow) => String(r.event_id))));
       const eventsById: Record<string, EventRow> = {};
       if (eventIds.length) {
-        const eventsResult = await pg.query(
+        const eventsResult = await client.query(
           'SELECT id, title, date, time, venue, banner_url, category FROM events WHERE id = ANY($1)',
           [eventIds]
         );
@@ -74,7 +74,7 @@ export async function GET(req: NextRequest) {
 
       return NextResponse.json({ bookings });
     } finally {
-      await pg.end();
+      client.release();
     }
   } catch (e: unknown) {
     const msg = e instanceof Error ? e.message : 'Failed to fetch user bookings';

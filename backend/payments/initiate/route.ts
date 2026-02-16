@@ -22,14 +22,14 @@ export async function POST(req: NextRequest) {
 
     const pg = getPg();
     if (!pg) return NextResponse.json({ error: 'Database not configured' }, { status: 500 });
-    await pg.connect();
+    const client = await pg.connect();
     try {
       await ensureBaseTables();
       const total = Math.max(0, Math.round(price * quantity * 100)) / 100;
       const siteUrl = getSiteUrl();
 
       // Create payments session row
-      const sessRes = await pg.query(
+      const sessRes = await client.query(
         `insert into payments_sessions (event_id, user_email, user_name, tier, price, quantity, total, payment_method, status, metadata)
          values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
          returning *`,
@@ -47,7 +47,7 @@ export async function POST(req: NextRequest) {
           callbackUrl: siteUrl ? `${siteUrl}/payments/return/paystack` : undefined,
           metadata: { sessionId: session.id, eventId },
         });
-        await pg.query('update payments_sessions set provider_reference = $1, authorization_url = $2, updated_at = now() where id = $3', [
+        await client.query('update payments_sessions set provider_reference = $1, authorization_url = $2, updated_at = now() where id = $3', [
           reference,
           init.authorization_url,
           session.id,
@@ -66,7 +66,7 @@ export async function POST(req: NextRequest) {
           transactionDesc: `${tier}-${quantity}`,
           callbackUrl,
         });
-        await pg.query('update payments_sessions set provider_reference = $1, updated_at = now() where id = $2', [
+        await client.query('update payments_sessions set provider_reference = $1, updated_at = now() where id = $2', [
           CheckoutRequestID,
           session.id,
         ]);
@@ -75,7 +75,7 @@ export async function POST(req: NextRequest) {
 
       return NextResponse.json({ error: 'Unsupported payment method' }, { status: 400 });
     } finally {
-      await pg.end();
+      client.release();
     }
   } catch (e: unknown) {
     const message = e instanceof Error ? e.message : 'Failed to initiate payment';

@@ -116,10 +116,10 @@ async function processCallback(callback: StkCallback | undefined) {
       return;
     }
 
-    await pg.connect();
+    const client = await pg.connect();
     try {
       // Fetch the payment record (idempotency check)
-      const paymentRes = await pg.query(
+      const paymentRes = await client.query(
         `SELECT id, status, callback_processed_at, phone_number, amount, 
                 event_id, ticket_id, booking_id, metadata
          FROM payments 
@@ -169,7 +169,7 @@ async function processCallback(callback: StkCallback | undefined) {
         });
 
         // Update payment status
-        await pg.query(
+        await client.query(
           `UPDATE payments 
            SET status = 'PAID', 
                mpesa_receipt_number = $1,
@@ -193,7 +193,7 @@ async function processCallback(callback: StkCallback | undefined) {
 
         // ✅ CONFIRM BOOKING
         if (payment.booking_id) {
-          await pg.query(
+          await client.query(
             `UPDATE bookings 
              SET status = 'confirmed', 
                  payment_status = 'paid',
@@ -209,7 +209,7 @@ async function processCallback(callback: StkCallback | undefined) {
         if (payment.ticket_id) {
           try {
             // Fetch ticket and user details
-            const ticketRes = await pg.query(
+            const ticketRes = await client.query(
               `SELECT t.code, t.qr_code, e.title as event_title, e.date as event_date,
                       u.email, u.name
                FROM tickets t
@@ -260,7 +260,7 @@ async function processCallback(callback: StkCallback | undefined) {
           resultDesc,
         });
 
-        await pg.query(
+        await client.query(
           `UPDATE payments 
            SET status = 'FAILED',
                callback_processed_at = NOW(),
@@ -280,7 +280,7 @@ async function processCallback(callback: StkCallback | undefined) {
         );
       }
     } finally {
-      await pg.end();
+      client.release();
     }
   } catch (error) {
     console.error('[M-Pesa Callback Processing Error]', error);

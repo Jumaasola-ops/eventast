@@ -41,13 +41,14 @@ export default function ETickets() {
 
   useEffect(() => {
     let cancelled = false;
+// sourcery skip: avoid-function-declarations-in-blocks
     async function load() {
       const email = localStorage.getItem('userEmail');
       if (!email) return;
       setLoading(true);
       setError(null);
       try {
-        const res = await fetch(`/backend/bookings/user?email=${encodeURIComponent(email)}`);
+        const res = await fetch(`/api/bookings/user?email=${encodeURIComponent(email)}`);
         const json = await res.json();
         if (!cancelled) {
           if (!res.ok) throw new Error(json?.error || 'Failed to load tickets');

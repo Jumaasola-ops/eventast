@@ -20,12 +20,12 @@ export async function POST(req: NextRequest) {
     const pg = getPg();
     if (!pg) return NextResponse.json({ error: "Database not configured" }, { status: 500 });
 
-    await pg.connect();
+    const client = await pg.connect();
     try {
       // Prefer upsert by email when available; otherwise insert/update by external_id fallback
       let res;
       if (email) {
-        res = await pg.query(
+        res = await client.query(
           `insert into users (external_id, email, name, image_url)
            values ($1, $2, $3, $4)
            on conflict (email) do update set
@@ -38,7 +38,7 @@ export async function POST(req: NextRequest) {
         );
       } else if (externalId) {
         // No email: try update-first by external_id; if not found, insert a new row with null email
-        const upd = await pg.query(
+        const upd = await client.query(
           `update users set name = coalesce($2, name), image_url = coalesce($3, image_url), updated_at = now()
            where external_id = $1
            returning id, created_at, updated_at, external_id, email, name, phone, image_url, role, coalesce(status,'active') as status`,
@@ -47,7 +47,7 @@ export async function POST(req: NextRequest) {
         if (upd.rowCount > 0) {
           res = upd;
         } else {
-          res = await pg.query(
+          res = await client.query(
             `insert into users (external_id, email, name, image_url)
              values ($1, $2, $3, $4)
              returning id, created_at, updated_at, external_id, email, name, phone, image_url, role, coalesce(status,'active') as status`,
@@ -60,7 +60,7 @@ export async function POST(req: NextRequest) {
 
       return NextResponse.json({ user: res.rows[0] }, { status: 200 });
     } finally {
-      await pg.end();
+      client.release();
     }
   } catch (e: unknown) {
     const msg = e instanceof Error ? e.message : "User sync error";
