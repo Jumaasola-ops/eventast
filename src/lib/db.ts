@@ -43,6 +43,7 @@ function uid(prefix = "id") {
 
 // Ensure global singleton store across hot reloads without using `any`
 declare global {
+// sourcery skip: avoid-using-var
   var __EVENT_AST_STORE__: { events: Event[]; bookings: Booking[] } | undefined;
 }
 
@@ -141,6 +142,5 @@ export function createBooking(params: {
 }
 
 export function getBookingByCode(code: string) {
-  const b = store.bookings.find((x) => x.code === code) || null;
-  return b;
+  return store.bookings.find((x) => x.code === code) || null;
 }
