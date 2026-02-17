@@ -38,7 +38,7 @@ export default function MyBookings() {
 
   useEffect(() => {
     let cancelled = false;
-// sourcery skip: avoid-function-declarations-in-blocks
+// avoid-function-declarations-in-blocks
     async function load() {
       const email = localStorage.getItem('userEmail');
       if (!email) return;
