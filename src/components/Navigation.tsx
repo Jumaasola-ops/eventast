@@ -3,7 +3,7 @@ import { useState } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
-import { Menu, X, User, Calendar, Home, Info, Plus } from "lucide-react";
+import { Menu, X, User, Calendar, Home, Info, Heart } from "lucide-react";
 
 
 export default function Navigation() {
@@ -23,7 +23,7 @@ export default function Navigation() {
     { name: "Home", href: "/", icon: Home },
     { name: "Events", href: "/events", icon: Calendar },
     { name: "About", href: "/about", icon: Info },
-    { name: "Fundraise", href: "/fundraise", icon: Plus, requiresAuth: true },
+    { name: "Fundraise", href: "/fundraise", icon: Heart, requiresAuth: true },
     { name: "Book Now", href: "/book", icon: Calendar, requiresAuth: true },
     { name: "Dashboard", href: "/dashboard", icon: User, requiresAuth: true },
   ];
