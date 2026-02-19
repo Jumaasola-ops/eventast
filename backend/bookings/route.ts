@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getEvent as getMemoryEvent, createBooking as createMemoryBooking } from '@/lib/db';
-import { sendTicketEmail } from '@/lib/email';
+import { sendTicketEmail } from '@/lib/emailTemplates';
 import { ensureBaseTables, ensurePerEventTables, getPg } from '@/lib/supabase';
 
 function uid(prefix = 'id') {
@@ -56,6 +56,8 @@ export async function POST(req: NextRequest) {
           to: userEmail,
           event: { title: event.title, date: event.date, time: event.time, venue: event.venue },
           booking: { code, tier, quantity, total },
+          customerName: userName || userEmail,
+          transactionId: code,
         });
 
         return NextResponse.json({ booking: { code, userEmail, userName, tier, price, quantity, total } }, { status: 201 });

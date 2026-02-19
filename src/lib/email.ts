@@ -1,18 +1,19 @@
 import nodemailer from 'nodemailer';
-import sgMail from '@sendgrid/mail';
+import { Resend } from 'resend';
 import QRCode from 'qrcode';
 import { PDFDocument, rgb } from 'pdf-lib';
 import { getTicketEmailTemplate, getEmailConfig, getPaymentConfirmationTemplate, getEventReminderTemplate, getCancellationTemplate, getSupportResponseTemplate } from './emailTemplates';
 
-const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM, SITE_URL, SENDGRID_API_KEY } = process.env as Record<string, string | undefined>;
+const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM, SITE_URL, RESEND_API_KEY } = process.env as Record<string, string | undefined>;
 
-// Configure SendGrid if API key is available
-if (SENDGRID_API_KEY) {
-  sgMail.setApiKey(SENDGRID_API_KEY);
+// Initialize Resend if API key is available
+let resendClient: Resend | null = null;
+if (RESEND_API_KEY) {
+  resendClient = new Resend(RESEND_API_KEY);
 }
 
-function hasSendGridEnv() {
-  return Boolean(SENDGRID_API_KEY);
+function hasResendEnv() {
+  return Boolean(RESEND_API_KEY);
 }
 
 function hasSmtpEnv() {
@@ -174,7 +175,12 @@ export async function sendTicketEmail(params: {
     });
 
     // Build ticket URL
-    const ticketUrl = SITE_URL ? `${SITE_URL.replace(/\/$/, '')}/bookings/${encodeURIComponent(booking.code)}` : '';
+    let ticketUrl = '';
+    if (SITE_URL) {
+      ticketUrl = `${SITE_URL.replace(/\/$/, '')}/bookings/${encodeURIComponent(booking.code)}`;
+    } else {
+      console.warn('[email] SITE_URL not configured. Ticket URL will be empty. Users won\'t be able to click to view their booking.');
+    }
 
     // Use the new email template
     const html = getTicketEmailTemplate({
@@ -198,28 +204,30 @@ export async function sendTicketEmail(params: {
       contentType: 'application/pdf',
     };
 
-    // Try SendGrid first (better deliverability)
-    if (hasSendGridEnv()) {
+    // Try Resend first (supports all email domains)
+    if (hasResendEnv() && resendClient) {
       try {
-        await sgMail.send({
-          to,
-          from: config.fromEmail,
+        const response = await resendClient.emails.send({
+          from: `${config.fromName} <${config.fromEmail}>`,
+          to: to,
           subject: `Your Ticket: ${event.title} - ${booking.code}`,
           html,
           attachments: [
             {
-              content: Buffer.from(pdfBytes).toString('base64'),
               filename: pdfAttachment.filename,
-              type: 'application/pdf',
-              disposition: 'attachment',
+              content: Buffer.from(pdfBytes),
             },
           ],
         });
 
-        console.log('[email] SendGrid - Ticket sent successfully', { to, bookingCode: booking.code });
-        return { messageId: `sendgrid-${Date.now()}` };
-      } catch (sendgridError) {
-        console.error('[email] SendGrid failed, falling back to SMTP:', sendgridError);
+        if (response.error) {
+          throw response.error;
+        }
+
+        console.log('[email] Resend - Ticket sent successfully', { to, bookingCode: booking.code, resendId: response.data?.id });
+        return { messageId: response.data?.id || `resend-${Date.now()}` };
+      } catch (resendError) {
+        console.error('[email] Resend failed, falling back to SMTP:', resendError);
         // Fall through to SMTP fallback
       }
     }
@@ -227,12 +235,13 @@ export async function sendTicketEmail(params: {
     // Fallback to SMTP (Gmail, Yahoo, Outlook, etc.)
     const transport = await getTransport();
     if (!transport) {
-      console.warn('[email] No email provider configured. Skipping send.', { to, event, booking });
-      return { skipped: true };
+      const errorMsg = '[email] No email provider configured. Please set up either SMTP credentials or SendGrid API key to send tickets.';
+      console.error(errorMsg, { to, event: event.title, booking: booking.code });
+      throw new Error(errorMsg);
     }
 
     const info = await transport.sendMail({
-      from: `${config.fromName} <${SMTP_FROM}>`,
+      from: `${config.fromName} <${config.fromEmail}>`,
       to,
       subject: `Your Ticket: ${event.title} - ${booking.code}`,
       html,
@@ -243,7 +252,7 @@ export async function sendTicketEmail(params: {
     return { messageId: info.messageId };
   } catch (error) {
     console.error('[email] Error sending ticket email:', error);
-    return { error: String(error) };
+    throw error;
   }
 }
 
@@ -263,18 +272,21 @@ export async function sendPaymentConfirmationEmail(params: {
   const html = getPaymentConfirmationTemplate({ config, ...params });
 
   try {
-    if (hasSendGridEnv()) {
+    if (hasResendEnv() && resendClient) {
       try {
-        await sgMail.send({
+        const response = await resendClient.emails.send({
+          from: `${config.fromName} <${config.fromEmail}>`,
           to: params.to,
-          from: config.fromEmail,
           subject: `Payment Confirmed - ${params.eventTitle}`,
           html,
         });
-        console.log('[email] SendGrid - Payment confirmation sent', { to: params.to });
-        return { messageId: `sendgrid-${Date.now()}` };
+        if (response.error) {
+          throw response.error;
+        }
+        console.log('[email] Resend - Payment confirmation sent', { to: params.to, resendId: response.data?.id });
+        return { messageId: response.data?.id || `resend-${Date.now()}` };
       } catch (error) {
-        console.error('[email] SendGrid failed, falling back to SMTP:', error);
+        console.error('[email] Resend failed, falling back to SMTP:', error);
       }
     }
 
@@ -317,18 +329,21 @@ export async function sendEventReminderEmail(params: {
   const html = getEventReminderTemplate({ config, ...params });
 
   try {
-    if (hasSendGridEnv()) {
+    if (hasResendEnv() && resendClient) {
       try {
-        await sgMail.send({
+        const response = await resendClient.emails.send({
+          from: `${config.fromName} <${config.fromEmail}>`,
           to: params.to,
-          from: config.fromEmail,
           subject: `Reminder: ${params.eventTitle} is coming up!`,
           html,
         });
-        console.log('[email] SendGrid - Event reminder sent', { to: params.to });
-        return { messageId: `sendgrid-${Date.now()}` };
+        if (response.error) {
+          throw response.error;
+        }
+        console.log('[email] Resend - Event reminder sent', { to: params.to, resendId: response.data?.id });
+        return { messageId: response.data?.id || `resend-${Date.now()}` };
       } catch (error) {
-        console.error('[email] SendGrid failed, falling back to SMTP:', error);
+        console.error('[email] Resend failed, falling back to SMTP:', error);
       }
     }
 
@@ -367,18 +382,21 @@ export async function sendCancellationEmail(params: {
   const html = getCancellationTemplate({ config, ...params });
 
   try {
-    if (hasSendGridEnv()) {
+    if (hasResendEnv() && resendClient) {
       try {
-        await sgMail.send({
+        const response = await resendClient.emails.send({
+          from: `${config.fromName} <${config.fromEmail}>`,
           to: params.to,
-          from: config.fromEmail,
           subject: `Booking Cancelled - ${params.eventTitle}`,
           html,
         });
-        console.log('[email] SendGrid - Cancellation email sent', { to: params.to });
-        return { messageId: `sendgrid-${Date.now()}` };
+        if (response.error) {
+          throw response.error;
+        }
+        console.log('[email] Resend - Cancellation email sent', { to: params.to, resendId: response.data?.id });
+        return { messageId: response.data?.id || `resend-${Date.now()}` };
       } catch (error) {
-        console.error('[email] SendGrid failed, falling back to SMTP:', error);
+        console.error('[email] Resend failed, falling back to SMTP:', error);
       }
     }
 
@@ -416,18 +434,21 @@ export async function sendSupportResponseEmail(params: {
   const html = getSupportResponseTemplate({ config, ...params });
 
   try {
-    if (hasSendGridEnv()) {
+    if (hasResendEnv() && resendClient) {
       try {
-        await sgMail.send({
+        const response = await resendClient.emails.send({
+          from: `${config.fromName} <${config.fromEmail}>`,
           to: params.to,
-          from: config.fromEmail,
           subject: `Re: ${params.subject} - Support Response`,
           html,
         });
-        console.log('[email] SendGrid - Support response sent', { to: params.to });
-        return { messageId: `sendgrid-${Date.now()}` };
+        if (response.error) {
+          throw response.error;
+        }
+        console.log('[email] Resend - Support response sent', { to: params.to, resendId: response.data?.id });
+        return { messageId: response.data?.id || `resend-${Date.now()}` };
       } catch (error) {
-        console.error('[email] SendGrid failed, falling back to SMTP:', error);
+        console.error('[email] Resend failed, falling back to SMTP:', error);
       }
     }
 

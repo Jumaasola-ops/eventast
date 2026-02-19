@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createBooking as createMemoryBooking } from '@/lib/db';
-import { sendTicketEmail } from '@/lib/email';
+import { sendTicketEmail } from '@/lib/emailTemplates';
 import { ensureBaseTables, ensurePerEventTables, getPg } from '@/lib/supabase';
 
 function uid(prefix = 'id') {
@@ -87,6 +87,8 @@ export async function POST(req: NextRequest) {
           to: userEmail,
           event: { title: event.title, date: event.date, time: event.time, venue: event.venue },
           booking: { code, tier, quantity, total },
+          customerName: userName || userEmail,
+          transactionId: code,
         });
 
         return NextResponse.json({ booking: { code, eventId, userEmail, userName, tier, price, quantity, total } }, { status: 201 });
@@ -97,6 +99,13 @@ export async function POST(req: NextRequest) {
 
     // Fallback to in-memory
     const mem = createMemoryBooking({ eventId, userEmail, userName, tier, price, quantity });
+    await sendTicketEmail({
+      to: userEmail,
+      event: { title: 'Event', date: '', time: '', venue: '' },
+      booking: { code: mem.code, tier: mem.tier, quantity: mem.quantity, total: mem.total },
+      customerName: userName || userEmail,
+      transactionId: mem.code,
+    });
     return NextResponse.json({ booking: mem }, { status: 201 });
   } catch (e: unknown) {
     const message = e instanceof Error ? e.message : 'Failed to create booking';

@@ -1,5 +1,5 @@
 import { ensureBaseTables, ensurePerEventTables, getPg, supabase } from './supabase';
-import { sendTicketEmail } from './email';
+import { sendTicketEmail } from './emailTemplates';
 import { cachedQuery, clearCachePattern } from './cache';
 
 function generateTicketCode(transactionId?: string): string {
@@ -165,7 +165,7 @@ export async function finalizeBookingFromSession(params: {
 
     // Clear booking-related cache after creation
     clearCachePattern('booking');
-    clearCachePattern('bookings')
+    clearCachePattern('bookings');
 
     // Fetch event for email with caching (5-minute TTL)
     let eventTitle = '';
@@ -196,6 +196,8 @@ export async function finalizeBookingFromSession(params: {
       to: String(session.user_email),
       event: { title: eventTitle, date: eventDate, time: eventTime, venue: eventVenue },
       booking: { code, tier: String(session.tier), quantity, total },
+      customerName: session.user_name || String(session.user_email),
+      transactionId: params.providerReference,
     });
 
     return {

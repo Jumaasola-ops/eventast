@@ -1,11 +1,9 @@
 import crypto from 'crypto';
+import { initiateStkPush } from './mpesa';
+import { formatPhoneNumber } from './mpesa/utils';
 
 const {
   PAYSTACK_SECRET_KEY,
-  MPESA_CONSUMER_KEY,
-  MPESA_CONSUMER_SECRET,
-  MPESA_PASSKEY,
-  MPESA_SHORTCODE,
   SITE_URL,
 } = process.env as Record<string, string | undefined>;
 
@@ -69,21 +67,7 @@ export async function paystackVerify(reference: string): Promise<{ success: bool
   return { success: status === 'success', data: json.data };
 }
 
-// M-Pesa Daraja STK Push
-async function mpesaAuthToken(): Promise<string> {
-  if (!MPESA_CONSUMER_KEY || !MPESA_CONSUMER_SECRET) {
-    throw new Error('M-Pesa consumer credentials not configured');
-  }
-  const auth = Buffer.from(`${MPESA_CONSUMER_KEY}:${MPESA_CONSUMER_SECRET}`).toString('base64');
-  const res = await fetch('https://sandbox.safaricom.co.ke/oauth/v1/generate?grant_type=client_credentials', {
-    headers: { Authorization: `Basic ${auth}` },
-  });
-  type MpesaAuth = { access_token?: string };
-  const json = (await res.json()) as MpesaAuth;
-  if (!json?.access_token) throw new Error('Failed to acquire M-Pesa token');
-  return json.access_token;
-}
-
+// M-Pesa Daraja STK Push (delegated to modular library with env-aware config)
 export async function mpesaStkPush(params: {
   amount: number;
   phone: string; // in 2547xxxxxxxx format
@@ -91,45 +75,28 @@ export async function mpesaStkPush(params: {
   transactionDesc: string;
   callbackUrl: string;
 }): Promise<{ MerchantRequestID: string; CheckoutRequestID: string }>{
-  if (!MPESA_SHORTCODE || !MPESA_PASSKEY) throw new Error('M-Pesa shortcode/passkey not configured');
-  const token = await mpesaAuthToken();
-  const timestamp = new Date()
-    .toISOString()
-    .replace(/[-:TZ.]/g, '')
-    .slice(0, 14);
-  const password = Buffer.from(`${MPESA_SHORTCODE}${MPESA_PASSKEY}${timestamp}`).toString('base64');
-  const body = {
-    BusinessShortCode: Number(MPESA_SHORTCODE),
-    Password: password,
-    Timestamp: timestamp,
-    TransactionType: 'CustomerPayBillOnline',
-    Amount: Math.round(params.amount),
-    PartyA: params.phone,
-    PartyB: Number(MPESA_SHORTCODE),
-    PhoneNumber: params.phone,
-    CallBackURL: params.callbackUrl,
-    AccountReference: params.accountReference.slice(0, 12),
-    TransactionDesc: params.transactionDesc.slice(0, 20),
-  };
-  const res = await fetch('https://sandbox.safaricom.co.ke/mpesa/stkpush/v1/processrequest', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-    body: JSON.stringify(body),
-  });
-  type MpesaStkResp = { ResponseCode?: string; MerchantRequestID?: string; CheckoutRequestID?: string; errorMessage?: string };
-  const json = (await res.json()) as MpesaStkResp;
-  if (!res.ok || json?.ResponseCode !== '0') {
-    throw new Error(`M-Pesa STK push failed: ${json?.errorMessage || res.statusText}`);
+  try {
+    const response = await initiateStkPush({
+      amount: params.amount,
+      phoneNumber: params.phone,
+      eventId: params.accountReference,
+      ticketId: params.accountReference,
+      accountReference: params.accountReference,
+      transactionDescription: params.transactionDesc,
+    });
+    return {
+      MerchantRequestID: response.merchantRequestId,
+      CheckoutRequestID: response.checkoutRequestId,
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Unknown error';
+    console.error('[mpesaStkPush] Error:', message);
+    throw error;
   }
-  return { MerchantRequestID: String(json.MerchantRequestID), CheckoutRequestID: String(json.CheckoutRequestID) };
 }
 
 export function normalizePhoneKE(phone: string): string {
-  const digits = phone.replace(/\D/g, '');
-  if (digits.startsWith('254')) return digits;
-  if (digits.startsWith('0')) return `254${digits.slice(1)}`;
-  if (digits.startsWith('7')) return `254${digits}`;
-  return digits;
+  return formatPhoneNumber(phone);
 }
 
 
