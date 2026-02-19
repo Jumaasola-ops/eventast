@@ -179,15 +179,7 @@ function SignUpContent() {
         throw new Error('Failed to decode Google credentials');
       }
 
-      // Verify credential with Google's tokeninfo endpoint
-      const tokenVerifyResponse = await fetch(
-        `https://www.googleapis.com/oauth2/v1/tokeninfo?id_token=${credentialResponse.credential}`
-      );
-
-      if (!tokenVerifyResponse.ok) {
-        throw new Error('Failed to verify Google token');
-      }
-
+      // Skip Google verification - backend will verify the token
       // Exchange Google credential for Firebase ID token
       const firebaseTokenResponse = await fetch('/api/auth/google/token', {
         method: 'POST',

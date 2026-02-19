@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/firebaseAdmin';
 import { generateToken, JWTPayload } from '@/lib/jwt';
+import { jwtDecode } from 'jwt-decode';
 
 /**
  * Get client IP address
@@ -21,29 +22,55 @@ function sanitizeInput(input: string): string {
 }
 
 /**
- * Verify Google ID token using Google's tokeninfo endpoint
+ * Verify Google ID token using offline verification
  */
 async function verifyGoogleToken(idToken: string) {
   try {
-    // Verify with Google's tokeninfo endpoint
+    // Decode the token without verification first to check structure
+    let decoded;
+    try {
+      decoded = jwtDecode<any>(idToken);
+    } catch {
+      throw new Error('Invalid token format');
+    }
+
+    // Check token expiration
+    if (decoded.exp && decoded.exp * 1000 < Date.now()) {
+      throw new Error('Token has expired');
+    }
+
+    // Verify with Google's tokeninfo endpoint using POST (more reliable)
     const response = await fetch(
-      `https://www.googleapis.com/oauth2/v1/tokeninfo?id_token=${idToken}`
+      'https://oauth2.googleapis.com/tokeninfo',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: `id_token=${encodeURIComponent(idToken)}`,
+      }
     );
 
     if (!response.ok) {
-      throw new Error('Token verification failed');
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.error || 'Token validation failed');
     }
 
     const data = await response.json();
 
-    if (data.error) {
-      throw new Error(data.error_description || 'Token verification failed');
+    // Validate expected fields
+    if (!data.sub || !data.email) {
+      throw new Error('Token missing required claims');
+    }
+
+    // Verify the client ID matches
+    const expectedClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
+    if (data.aud !== expectedClientId) {
+      throw new Error('Token audience mismatch');
     }
 
     return {
-      uid: data.user_id,
+      uid: data.sub,
       email: data.email,
-      name: data.name,
+      name: data.name || '',
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Token verification failed';
