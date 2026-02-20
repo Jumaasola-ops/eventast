@@ -16,6 +16,7 @@ export const supabaseAdmin: SupabaseClient | null = (SUPABASE_URL && SUPABASE_SE
 
 // Postgres connection (optional; null when not configured)
 let cachedPool: any | null | undefined;
+let tablesInitialized = false;
 
 function getConnectionString(): string | null {
   const candidates = [
@@ -50,6 +51,15 @@ export function getPg(): any | null {
   const redactedConn = conn.replace(/(:\/\/)([^:]+):([^@]+)@/, '$1[user]:[redacted]@');
   console.log('[getPg] Creating pool with:', redactedConn);
   cachedPool = new pg.Pool({ connectionString: conn, ssl: getSslOption(conn) });
+  
+  // Auto-initialize database tables on first connection
+  if (!tablesInitialized) {
+    tablesInitialized = true;
+    ensureBaseTables().catch((err) => {
+      console.error('[PG Pool] Failed to initialize tables:', err instanceof Error ? err.message : String(err));
+    });
+  }
+  
   return cachedPool;
 }
 
@@ -239,6 +249,28 @@ export async function ensureBaseTables(): Promise<void> {
       )
     `);
     await client.query('CREATE INDEX IF NOT EXISTS fundraiser_donations_fundraiser_id_idx ON fundraiser_donations (fundraiser_id, created_at DESC)');
+
+    // Auth audit logs for tracking sign-ins and sign-ups
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS auth_audit_logs (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        created_at timestamptz NOT NULL DEFAULT now(),
+        user_id uuid NULL,
+        user_email text NOT NULL,
+        event_type text NOT NULL,
+        ip_address text NULL,
+        user_agent text NULL,
+        status text NOT NULL DEFAULT 'success',
+        failure_reason text NULL,
+        device_info jsonb NULL,
+        location jsonb NULL
+      )
+    `);
+    await client.query('CREATE INDEX IF NOT EXISTS auth_audit_logs_user_id_idx ON auth_audit_logs (user_id)');
+    await client.query('CREATE INDEX IF NOT EXISTS auth_audit_logs_user_email_idx ON auth_audit_logs (user_email)');
+    await client.query('CREATE INDEX IF NOT EXISTS auth_audit_logs_event_type_idx ON auth_audit_logs (event_type)');
+    await client.query('CREATE INDEX IF NOT EXISTS auth_audit_logs_created_at_idx ON auth_audit_logs (created_at DESC)');
+    await client.query('CREATE INDEX IF NOT EXISTS auth_audit_logs_user_date_idx ON auth_audit_logs (user_id, created_at DESC)');
 
     await client.query('commit');
   } catch (e) {

@@ -9,10 +9,11 @@ import { createClient, RedisClientType } from 'redis';
 const inMemoryCache = new Map<string, { value: any; expiresAt: number }>();
 
 // Redis configuration from environment
-const REDIS_HOST = process.env.REDIS_HOST || 'redis-16392.c212.ap-south-1-1.ec2.cloud.redislabs.com';
-const REDIS_PORT = parseInt(process.env.REDIS_PORT || '16392');
-const REDIS_USERNAME = process.env.REDIS_USERNAME || 'default';
-const REDIS_PASSWORD = process.env.REDIS_PASSWORD || '';
+const { REDIS_HOST, REDIS_PORT, REDIS_USERNAME, REDIS_PASSWORD } = process.env;
+const parsedRedisPort = REDIS_PORT ? parseInt(REDIS_PORT) : null;
+const redisUsername = REDIS_USERNAME || 'default';
+
+const REDIS_CONFIGURED = REDIS_HOST && parsedRedisPort && REDIS_PASSWORD;
 
 let redisClient: RedisClientType | null = null;
 let isConnected = false;
@@ -30,15 +31,28 @@ export async function initializeRedis(): Promise<RedisClientType | null> {
     return redisClient;
   }
 
+  // Check if Redis is configured
+  if (!REDIS_CONFIGURED) {
+    console.warn(
+      '[Redis] Configuration incomplete. Required env variables:\n' +
+      `  REDIS_HOST: ${REDIS_HOST ? '✓' : '✗'}\n` +
+      `  REDIS_PORT: ${REDIS_PORT ? '✓' : '✗'}\n` +
+      `  REDIS_PASSWORD: ${REDIS_PASSWORD ? '✓' : '✗'}\n` +
+      'Add these to .env.local'
+    );
+    isInitializing = false;
+    return null;
+  }
+
   isInitializing = true;
 
   try {
     redisClient = createClient({
-      username: REDIS_USERNAME,
-      password: REDIS_PASSWORD,
+      username: redisUsername,
+      password: REDIS_PASSWORD!,
       socket: {
-        host: REDIS_HOST,
-        port: REDIS_PORT,
+        host: REDIS_HOST!,
+        port: parsedRedisPort!,
         connectTimeout: 10000,
       },
     });
@@ -297,10 +311,13 @@ export async function closeRedis(): Promise<void> {
 }
 
 // Initialize only in production runtime, not during build
-if (typeof window === 'undefined' && process.env.NODE_ENV !== 'production') {
-  // Local dev - initialize on import
+if (typeof window === 'undefined' && process.env.NODE_ENV === 'production') {
+  // Production - initialize on import for better performance
   (async () => {
-    await initializeRedis();
+    const client = await initializeRedis();
+    if (client) {
+      console.log('[Redis] Initialized on startup');
+    }
   })();
 }
 

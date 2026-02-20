@@ -1,31 +1,32 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth as adminAuth, db } from '@/lib/firebaseAdmin';
 import { generateToken, JWTPayload } from '@/lib/jwt';
-
-// Rate limiting in-memory store (use Redis in production)
-const rateLimitStore = new Map<string, { attempts: number; resetTime: number }>();
+import { getPg } from '@/lib/supabase';
+import { redisIncr, redisSet } from '@/lib/redis';
 
 const RATE_LIMIT_MAX_ATTEMPTS = 5;
-const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
+const RATE_LIMIT_WINDOW_SECONDS = 15 * 60; // 15 minutes
 
 /**
- * Check rate limiting based on IP
+ * Check rate limiting based on IP using Redis
  */
-function checkRateLimit(identifier: string): boolean {
-  const now = Date.now();
-  const record = rateLimitStore.get(identifier);
-
-  if (!record || record.resetTime < now) {
-    rateLimitStore.set(identifier, { attempts: 1, resetTime: now + RATE_LIMIT_WINDOW_MS });
+async function checkRateLimit(identifier: string): Promise<boolean> {
+  const key = `rate_limit:signin:${identifier}`;
+  
+  try {
+    const attempts = await redisIncr(key);
+    
+    // Set TTL on first attempt
+    if (attempts === 1) {
+      await redisSet(key, attempts, RATE_LIMIT_WINDOW_SECONDS);
+    }
+    
+    return attempts < RATE_LIMIT_MAX_ATTEMPTS;
+  } catch (error) {
+    console.error('[Rate Limit] Redis error:', error);
+    // Allow request if Redis is down (fail open)
     return true;
   }
-
-  if (record.attempts >= RATE_LIMIT_MAX_ATTEMPTS) {
-    return false;
-  }
-
-  record.attempts++;
-  return true;
 }
 
 /**
@@ -61,7 +62,8 @@ export async function POST(request: NextRequest) {
   try {
     // Check rate limiting
     const clientIP = getClientIP(request);
-    if (!checkRateLimit(clientIP)) {
+    const rateLimited = !(await checkRateLimit(clientIP));
+    if (rateLimited) {
       return NextResponse.json(
         { error: 'Too many sign-in attempts. Please try again later.' },
         { status: 429 }
@@ -104,6 +106,34 @@ export async function POST(request: NextRequest) {
 
       // Log admin sign-in activity
       console.info('[signin] Admin login successful:', ADMIN_EMAIL);
+
+      // Log admin signin to Supabase
+      try {
+        const pg = getPg();
+        if (pg) {
+          const client = await pg.connect();
+          try {
+            await client.query(
+              `INSERT INTO public.auth_audit_logs (user_email, event_type, ip_address, user_agent, status, device_info)
+               VALUES ($1, $2, $3, $4, $5, $6)`,
+              [
+                ADMIN_EMAIL,
+                'signin',
+                clientIP,
+                request.headers.get('user-agent'),
+                'success',
+                JSON.stringify({
+                  browser: request.headers.get('user-agent')?.split(' ').pop() || 'unknown',
+                }),
+              ]
+            );
+          } finally {
+            client.release();
+          }
+        }
+      } catch (supabaseLogError) {
+        console.warn('Failed to log admin signin to Supabase:', supabaseLogError);
+      }
 
       // Set secure cookie with the token
       const response = NextResponse.json({
@@ -179,13 +209,47 @@ export async function POST(request: NextRequest) {
       const token = generateToken(payload);
 
       // Log sign-in activity for security audit
-      await db.collection('audit_logs').add({
-        userId: decodedToken.uid,
-        action: 'signin',
-        timestamp: new Date(),
-        ipAddress: clientIP,
-        userAgent: request.headers.get('user-agent'),
-      });
+      try {
+        // Firestore audit log
+        await db.collection('audit_logs').add({
+          userId: decodedToken.uid,
+          action: 'signin',
+          timestamp: new Date(),
+          ipAddress: clientIP,
+          userAgent: request.headers.get('user-agent'),
+        });
+      } catch (firestoreLogError) {
+        console.warn('Failed to log to Firestore:', firestoreLogError);
+      }
+
+      // Log to Supabase auth_audit_logs table
+      try {
+        const pg = getPg();
+        if (pg) {
+          const client = await pg.connect();
+          try {
+            await client.query(
+              `INSERT INTO public.auth_audit_logs (user_id, user_email, event_type, ip_address, user_agent, status, device_info)
+               VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+              [
+                decodedToken.uid,
+                decodedToken.email || sanitizedEmail,
+                'signin',
+                clientIP,
+                request.headers.get('user-agent'),
+                'success',
+                JSON.stringify({
+                  browser: request.headers.get('user-agent')?.split(' ').pop() || 'unknown',
+                }),
+              ]
+            );
+          } finally {
+            client.release();
+          }
+        }
+      } catch (supabaseLogError) {
+        console.warn('Failed to log to Supabase:', supabaseLogError);
+      }
 
       // Create secure response
       const response = NextResponse.json(

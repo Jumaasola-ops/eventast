@@ -119,62 +119,59 @@ export async function POST(request: NextRequest) {
     const sanitizedCompany = sanitizeInput(company || 'Google Sign-In User');
 
     // Check if user already exists in Firestore
-    const existingUser = await db.collection('users').doc(tokenData.uid).get();
+    const clientIP = getClientIP(request);
+    const userAgent = request.headers.get('user-agent');
+    
+    try {
+      const existingUser = await db.collection('users').doc(tokenData.uid).get();
 
-    if (!existingUser.exists) {
-      // Create new user profile
-      await db.collection('users').doc(tokenData.uid).set({
-        userId: tokenData.uid,
-        firebaseUID: tokenData.uid,
-        email: sanitizedEmail,
-        name: `${sanitizedFirstName} ${sanitizedLastName}`,
-        firstName: sanitizedFirstName,
-        lastName: sanitizedLastName,
-        phone: phone || '',
-        company: sanitizedCompany,
-        authMethod: 'google',
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      });
-
-      // Log the signin for audit
-      await db.collection('audit_logs').add({
-        userId: tokenData.uid,
-        action: 'google_signin',
-        timestamp: new Date(),
-        ipAddress: getClientIP(request),
-        userAgent: request.headers.get('user-agent'),
-        email: sanitizedEmail,
-      });
-    } else {
-      // Update existing user
-      await db.collection('users').doc(tokenData.uid).update({
-        updatedAt: new Date(),
-        lastLogin: new Date(),
-      });
+      if (!existingUser.exists) {
+        // Create new user profile
+        const newUserData = {
+          userId: tokenData.uid,
+          firebaseUID: tokenData.uid,
+          email: sanitizedEmail,
+          name: `${sanitizedFirstName} ${sanitizedLastName}`,
+          firstName: sanitizedFirstName,
+          lastName: sanitizedLastName,
+          phone: phone || null,
+          company: sanitizedCompany,
+          authMethod: 'google',
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          lastLogin: new Date(),
+        };
+        
+        await db.collection('users').doc(tokenData.uid).set(newUserData);
+      } else {
+        // Update existing user
+        await db.collection('users').doc(tokenData.uid).update({
+          updatedAt: new Date(),
+          lastLogin: new Date(),
+        });
+      }
 
       // Log the signin for audit
       await db.collection('audit_logs').add({
         userId: tokenData.uid,
         action: 'google_signin',
         timestamp: new Date(),
-        ipAddress: getClientIP(request),
-        userAgent: request.headers.get('user-agent'),
+        ipAddress: clientIP,
+        userAgent: userAgent,
         email: sanitizedEmail,
       });
+    } catch (dbError) {
+      console.error('[Google Auth] Database error:', dbError);
+      throw new Error('Failed to process user profile');
     }
 
-    // Fetch user profile
-    const userDoc = await db.collection('users').doc(tokenData.uid).get();
-    const userData = userDoc.data();
-
-    // Create JWT payload
+    // Create JWT payload using data we know about
     const payload: JWTPayload = {
       userId: tokenData.uid,
-      userEmail: tokenData.email || sanitizedEmail,
-      userName: userData?.name || `${sanitizedFirstName} ${sanitizedLastName}`,
-      userPhone: userData?.phone || phone || '',
-      userCompany: userData?.company || sanitizedCompany,
+      userEmail: sanitizedEmail,
+      userName: `${sanitizedFirstName} ${sanitizedLastName}`,
+      userPhone: phone || undefined,
+      userCompany: sanitizedCompany,
       accountType: 'organizer',
       firebaseUID: tokenData.uid,
     };

@@ -1,31 +1,39 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth as adminAuth, db } from '@/lib/firebaseAdmin';
 import { generateToken, JWTPayload } from '@/lib/jwt';
-
-// Rate limiting in-memory store (use Redis in production)
-const rateLimitStore = new Map<string, { attempts: number; resetTime: number }>();
+import { getPg } from '@/lib/supabase';
+import { redisIncr, redisSet } from '@/lib/redis';
 
 const RATE_LIMIT_MAX_ATTEMPTS = 3;
-const RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000; // 1 hour
+const RATE_LIMIT_WINDOW_SECONDS = 60 * 60; // 1 hour
+const MAX_EMAIL_LENGTH = 254;
+const MIN_NAME_LENGTH = 2;
+const MAX_NAME_LENGTH = 50;
+const MIN_COMPANY_LENGTH = 2;
+const MAX_COMPANY_LENGTH = 100;
+const MIN_PASSWORD_LENGTH = 12;
+const MIN_PHONE_LENGTH = 7;
 
 /**
- * Check rate limiting based on IP
+ * Check rate limiting based on IP using Redis
  */
-function checkRateLimit(identifier: string): boolean {
-  const now = Date.now();
-  const record = rateLimitStore.get(identifier);
-
-  if (!record || record.resetTime < now) {
-    rateLimitStore.set(identifier, { attempts: 1, resetTime: now + RATE_LIMIT_WINDOW_MS });
+async function checkRateLimit(identifier: string): Promise<boolean> {
+  const key = `rate_limit:signup:${identifier}`;
+  
+  try {
+    const attempts = await redisIncr(key);
+    
+    // Set TTL on first attempt
+    if (attempts === 1) {
+      await redisSet(key, attempts, RATE_LIMIT_WINDOW_SECONDS);
+    }
+    
+    return attempts < RATE_LIMIT_MAX_ATTEMPTS;
+  } catch (error) {
+    console.error('[Rate Limit] Redis error:', error);
+    // Allow request if Redis is down (fail open)
     return true;
   }
-
-  if (record.attempts >= RATE_LIMIT_MAX_ATTEMPTS) {
-    return false;
-  }
-
-  record.attempts++;
-  return true;
 }
 
 /**
@@ -44,14 +52,14 @@ function getClientIP(request: NextRequest): string {
  */
 function validateEmail(email: string): boolean {
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  return emailRegex.test(email) && email.length <= 254;
+  return emailRegex.test(email) && email.length <= MAX_EMAIL_LENGTH;
 }
 
 /**
  * Validate password strength
  */
 function validatePasswordStrength(password: string): { valid: boolean; message?: string } {
-  if (password.length < 12) return { valid: false, message: 'Password must be at least 12 characters' };
+  if (password.length < MIN_PASSWORD_LENGTH) return { valid: false, message: `Password must be at least ${MIN_PASSWORD_LENGTH} characters` };
   if (!/[A-Z]/.test(password)) return { valid: false, message: 'Password must contain uppercase letter' };
   if (!/[a-z]/.test(password)) return { valid: false, message: 'Password must contain lowercase letter' };
   if (!/[0-9]/.test(password)) return { valid: false, message: 'Password must contain number' };
@@ -62,17 +70,40 @@ function validatePasswordStrength(password: string): { valid: boolean; message?:
 }
 
 /**
- * Sanitize user input
+ * Sanitize user input - removes leading/trailing whitespace and dangerous HTML characters
  */
 function sanitizeInput(input: string): string {
-  return input.trim().replace(/[<>]/g, '');
+  if (typeof input !== 'string') return '';
+  return input.trim().replace(/[<>"'`]/g, '');
+}
+
+/**
+ * Normalize phone number - removes whitespace and hyphens
+ */
+function normalizePhone(phone: string | null | undefined): string | undefined {
+  if (!phone) return undefined;
+  return phone.replace(/[\s\-()]/g, '');
+}
+
+/**
+ * Parse user-agent string to extract browser info
+ */
+function extractBrowserInfo(userAgent: string | null): string {
+  if (!userAgent) return 'unknown';
+  // Extract browser name from user-agent
+  if (userAgent.includes('Chrome')) return 'Chrome';
+  if (userAgent.includes('Safari') && !userAgent.includes('Chrome')) return 'Safari';
+  if (userAgent.includes('Firefox')) return 'Firefox';
+  if (userAgent.includes('Edge')) return 'Edge';
+  if (userAgent.includes('Opera') || userAgent.includes('OPR')) return 'Opera';
+  return 'Unknown';
 }
 
 /**
  * Validate name format
  */
 function validateName(name: string): boolean {
-  return name.length >= 2 && name.length <= 50 && /^[a-zA-Z\s'-]+$/.test(name);
+  return name.length >= MIN_NAME_LENGTH && name.length <= MAX_NAME_LENGTH && /^[a-zA-Z\s'-]+$/.test(name);
 }
 
 /**
@@ -82,14 +113,15 @@ function validatePhone(phone: string): boolean {
   if (!phone) return true; // Optional field
   // Allow various phone formats: +1234567890, 1234567890, etc.
   const cleaned = phone.replace(/[\s+\-()]/g, '');
-  return cleaned.length >= 7 && /^[0-9+]+$/.test(cleaned);
+  return cleaned.length >= MIN_PHONE_LENGTH && /^[0-9+]+$/.test(cleaned);
 }
 
 export async function POST(request: NextRequest) {
   try {
     // Check rate limiting
     const clientIP = getClientIP(request);
-    if (!checkRateLimit(clientIP)) {
+    const rateLimited = !(await checkRateLimit(clientIP));
+    if (rateLimited) {
       return NextResponse.json(
         { error: 'Too many sign-up attempts. Please try again later.' },
         { status: 429 }
@@ -132,9 +164,9 @@ export async function POST(request: NextRequest) {
     }
 
     // Validate company name
-    if (company.length < 2 || company.length > 100) {
+    if (company.length < MIN_COMPANY_LENGTH || company.length > MAX_COMPANY_LENGTH) {
       return NextResponse.json(
-        { error: 'Company name must be 2-100 characters' },
+        { error: `Company name must be ${MIN_COMPANY_LENGTH}-${MAX_COMPANY_LENGTH} characters` },
         { status: 400 }
       );
     }
@@ -149,6 +181,10 @@ export async function POST(request: NextRequest) {
     }
 
     const sanitizedEmail = sanitizeInput(email).toLowerCase();
+    const sanitizedFirstName = sanitizeInput(firstName);
+    const sanitizedLastName = sanitizeInput(lastName);
+    const sanitizedCompany = sanitizeInput(company);
+    const normalizedPhone = normalizePhone(phone);
 
     // Check if user already exists
     try {
@@ -169,7 +205,7 @@ export async function POST(request: NextRequest) {
       firebaseUser = await adminAuth.createUser({
         email: sanitizedEmail,
         password,
-        displayName: `${sanitizeInput(firstName)} ${sanitizeInput(lastName)}`,
+        displayName: `${sanitizedFirstName} ${sanitizedLastName}`,
         disabled: false,
       });
     } catch (firebaseError: any) {
@@ -191,11 +227,11 @@ export async function POST(request: NextRequest) {
       await db.collection('users').doc(firebaseUser.uid).set({
         uid: firebaseUser.uid,
         email: sanitizedEmail,
-        name: `${sanitizeInput(firstName)} ${sanitizeInput(lastName)}`,
-        firstName: sanitizeInput(firstName),
-        lastName: sanitizeInput(lastName),
-        company: sanitizeInput(company),
-        phone: phone.replace(/[\s-]/g, ''),
+        name: `${sanitizedFirstName} ${sanitizedLastName}`,
+        firstName: sanitizedFirstName,
+        lastName: sanitizedLastName,
+        company: sanitizedCompany,
+        phone: normalizedPhone,
         accountType: 'organizer',
         createdAt: new Date(),
         updatedAt: new Date(),
@@ -213,42 +249,75 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Generate custom token for immediate signin
-    let _customToken;
-    try {
-      _customToken = await adminAuth.createCustomToken(firebaseUser.uid, {
-        email: sanitizedEmail,
-        role: 'organizer',
-      });
-    } catch (tokenError) {
-      console.error('Token generation error:', tokenError);
-      return NextResponse.json(
-        { error: 'Failed to generate authentication token' },
-        { status: 500 }
-      );
-    }
-
     // Create JWT payload
     const payload: JWTPayload = {
       userId: firebaseUser.uid,
       userEmail: sanitizedEmail,
-      userName: `${sanitizeInput(firstName)} ${sanitizeInput(lastName)}`,
-      userPhone: phone,
-      userCompany: company,
+      userName: `${sanitizedFirstName} ${sanitizedLastName}`,
+      userPhone: normalizedPhone,
+      userCompany: sanitizedCompany,
       accountType: 'organizer',
       firebaseUID: firebaseUser.uid,
     };
 
     const token = generateToken(payload);
 
-    // Log signup activity
-    await db.collection('audit_logs').add({
-      userId: firebaseUser.uid,
-      action: 'signup',
-      timestamp: new Date(),
-      ipAddress: clientIP,
-      userAgent: request.headers.get('user-agent'),
-    });
+    // Log signup activity to both Firestore and Supabase
+    try {
+      // Firestore audit log
+      await db.collection('audit_logs').add({
+        userId: firebaseUser.uid,
+        action: 'signup',
+        timestamp: new Date(),
+        ipAddress: clientIP,
+        userAgent: request.headers.get('user-agent'),
+      });
+    } catch (firestoreLogError) {
+      console.warn('Failed to log to Firestore:', firestoreLogError);
+    }
+
+    // Log to Supabase auth_audit_logs table
+    try {
+      const pg = getPg();
+      if (!pg) {
+        console.warn('Supabase client is unavailable, skipping audit log');
+      } else {
+        let client;
+        try {
+          client = await pg.connect();
+          const userAgent = request.headers.get('user-agent');
+          const browserInfo = extractBrowserInfo(userAgent);
+          
+          await client.query(
+            `INSERT INTO public.auth_audit_logs (user_id, user_email, event_type, ip_address, user_agent, status, device_info)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+            [
+              firebaseUser.uid,
+              sanitizedEmail,
+              'signup',
+              clientIP,
+              userAgent,
+              'success',
+              JSON.stringify({
+                browser: browserInfo,
+              }),
+            ]
+          );
+        } catch (queryError) {
+          console.error('Supabase query failed:', queryError);
+        } finally {
+          if (client) {
+            try {
+              client.release();
+            } catch (releaseError) {
+              console.error('Failed to release Supabase client:', releaseError);
+            }
+          }
+        }
+      }
+    } catch (supabaseLogError) {
+      console.warn('Failed to initialize Supabase logging:', supabaseLogError);
+    }
 
     // Create secure response
     const response = NextResponse.json(
@@ -258,8 +327,8 @@ export async function POST(request: NextRequest) {
         user: {
           uid: firebaseUser.uid,
           email: sanitizedEmail,
-          displayName: `${sanitizeInput(firstName)} ${sanitizeInput(lastName)}`,
-          company: sanitizeInput(company),
+          displayName: `${sanitizedFirstName} ${sanitizedLastName}`,
+          company: sanitizedCompany,
         },
       },
       { status: 201 }

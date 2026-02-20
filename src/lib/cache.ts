@@ -170,7 +170,7 @@ export async function cachedQuery<T>(
  * Get cache statistics for debugging
  */
 export function getCacheStats() {
-  const stats = {
+  return {
     totalEntries: memoryCache.size,
     entries: Array.from(memoryCache.entries()).map(([key, entry]) => ({
       key,
@@ -180,5 +180,4 @@ export function getCacheStats() {
     })),
     redis: isRedisConnected(),
   };
-  return stats;
 }
