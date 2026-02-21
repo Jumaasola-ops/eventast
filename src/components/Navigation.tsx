@@ -3,8 +3,22 @@ import { useState } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
-import { Menu, X, User, Calendar, Home, Info, Heart } from "lucide-react";
+import { X, User, Calendar, Home, Info, Heart } from "lucide-react";
 
+// Custom hamburger icon with different line lengths
+function CustomHamburgerIcon({ isOpen }: { isOpen: boolean }) {
+  if (isOpen) return null;
+  return (
+    <svg className="block h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      {/* Upper line - shorter */}
+      <line x1="6" y1="6" x2="16" y2="6" strokeWidth="2" strokeLinecap="round" />
+      {/* Middle line - short */}
+      <line x1="6" y1="12" x2="14" y2="12" strokeWidth="2" strokeLinecap="round" />
+      {/* Lower line - full length */}
+      <line x1="6" y1="18" x2="18" y2="18" strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  );
+}
 
 export default function Navigation() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -96,27 +110,36 @@ export default function Navigation() {
               {isMenuOpen ? (
                 <X className="block h-6 w-6" aria-hidden="true" />
               ) : (
-                <Menu className="block h-6 w-6" aria-hidden="true" />
+                <CustomHamburgerIcon isOpen={isMenuOpen} />
               )}
             </button>
           </div>
         </div>
       </div>
 
-      {/* Mobile Navigation Menu */}
-      <div className={`md:hidden ${isMenuOpen ? 'block' : 'hidden'}`}>
-        <div className="px-2 pt-2 pb-3 space-y-1 sm:px-3 bg-white/95 backdrop-blur-xl border-t border-gray-200">
-          {navigationItems.map((item) => (
-            <Link
-              key={item.name}
-              href={item.href}
-              className="text-gray-700 hover:text-emerald-600 hover:bg-gray-50 block px-3 py-2 rounded-md text-base font-medium transition-colors duration-200 flex items-center space-x-3"
-              onClick={closeMenu}
-            >
-              <item.icon className="w-5 h-5" />
-              <span>{item.name}</span>
-            </Link>
-          ))}
+      {/* Mobile Navigation Menu - Overlay */}
+      <div className={`fixed inset-0 top-16 md:hidden z-40 transition-all duration-700 ease-out ${isMenuOpen ? 'opacity-100 visible' : 'opacity-0 invisible'}`}>
+        {/* Backdrop */}
+        <div className="absolute inset-0 bg-black/20 transition-opacity duration-700" onClick={closeMenu}></div>
+        
+        {/* Menu Panel */}
+        <div className={`absolute top-0 left-0 right-0 bg-white/95 backdrop-blur-xl border-b border-gray-200 transform transition-all duration-700 ease-out ${isMenuOpen ? 'translate-y-0 opacity-100' : '-translate-y-full opacity-0'}`}>
+          <div className="px-2 pt-2 pb-3 space-y-1 sm:px-3">
+            {navigationItems.map((item, index) => (
+              <Link
+                key={item.name}
+                href={item.href}
+                className={`text-gray-700 hover:text-emerald-600 hover:bg-gray-50 block px-3 py-2 rounded-md text-base font-medium transition-all duration-500 ease-out flex items-center space-x-3 ${isMenuOpen ? 'opacity-100 translate-x-0' : 'opacity-0 -translate-x-4'}`}
+                style={{
+                  transitionDelay: isMenuOpen ? `${100 + index * 50}ms` : '0ms'
+                }}
+                onClick={closeMenu}
+              >
+                <item.icon className="w-5 h-5" />
+                <span>{item.name}</span>
+              </Link>
+            ))}
+          </div>
         </div>
       </div>
     </nav>
