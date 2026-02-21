@@ -287,6 +287,9 @@ function SignUpContent() {
                 onSuccess={handleGoogleSignUp}
                 onError={handleGoogleError}
                 text="signup_with"
+                shape="pill"
+                size="large"
+                theme="filled_blue"
               />
             </div>
 

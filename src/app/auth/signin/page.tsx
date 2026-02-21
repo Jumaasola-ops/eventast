@@ -252,6 +252,9 @@ function SignInContent() {
                 onSuccess={handleGoogleSignIn}
                 onError={handleGoogleError}
                 text="signin_with"
+                shape="pill"
+                size="large"
+                theme="filled_blue"
               />
             </div>
 
