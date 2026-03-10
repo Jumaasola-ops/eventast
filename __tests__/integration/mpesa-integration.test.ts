@@ -17,7 +17,7 @@ declare global {
 }
 
 describe('M-Pesa STK Push Integration', () => {
-  const baseUrl = process.env.TEST_BASE_URL || 'http://localhost:3000';
+  const baseUrl = process.env.TEST_BASE_URL || 'https://eventast.vercel.app';
   
   // Test data
   const testEvent = {
