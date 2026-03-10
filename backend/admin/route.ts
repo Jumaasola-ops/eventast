@@ -18,6 +18,7 @@ import { ensureBaseTables, getPg } from '@/lib/supabase';
 // - closeSupportTicket { id: string }
 // - createAnnouncement { title: string, message: string }
 // - platformAnalytics (optional basic metrics for admin analytics)
+// - qr code scanner 
 
 export async function POST(req: NextRequest) {
   try {
