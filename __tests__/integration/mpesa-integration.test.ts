@@ -31,7 +31,8 @@ describe('M-Pesa STK Push Integration', () => {
   const testUser = {
     email: `test_${Date.now()}@example.com`,
     name: 'Test User',
-    phone: '254712345678', // Test phone
+    phone: '25470797000',
+    // Test phone
   };
 
   const bookingDetails = {
@@ -95,7 +96,7 @@ describe('M-Pesa STK Push Integration', () => {
                 { Name: 'Amount', Value: bookingDetails.price },
                 { Name: 'MpesaReceiptNumber', Value: 'LHG31AL60PF' },
                 { Name: 'TransactionDate', Value: 20260218144500 },
-                { Name: 'PhoneNumber', Value: 254712345678 },
+                { Name: 'PhoneNumber', Value: 254707907000 },
               ],
             },
           },
