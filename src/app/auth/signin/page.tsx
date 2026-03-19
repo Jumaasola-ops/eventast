@@ -1,8 +1,11 @@
 "use client";
 import Link from 'next/link';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { GoogleOAuthProvider, GoogleLogin } from '@react-oauth/google';
+import dynamic from 'next/dynamic';
+
+const Lottie = dynamic(() => import('lottie-react'), { ssr: false });
 
 // Decode JWT token (Google credential)
 function decodeJWT(token: string) {
@@ -34,6 +37,14 @@ function SignInContent() {
   const [success, setSuccess] = useState('');
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [logoutAnimation, setLogoutAnimation] = useState<any>(null);
+
+  useEffect(() => {
+    fetch('/Logout.json')
+      .then(res => res.json())
+      .then(data => setLogoutAnimation(data))
+      .catch(err => console.log('Animation load error:', err));
+  }, []);
 
   const validateEmail = (email: string): boolean => {
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
@@ -212,125 +223,144 @@ function SignInContent() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-emerald-50 via-white to-green-50 flex items-center justify-center p-6">
-      <div className="w-full max-w-md">
-        <div className="flex items-center gap-4 mb-8">
-          <Link
-            href="/auth"
-            className="text-emerald-600 hover:bg-emerald-50 p-2 rounded-lg transition"
-          >
-            ←
-          </Link>
-          <div>
-            <h1 className="text-3xl font-bold text-gray-900">Sign In</h1>
-            <p className="text-gray-600">Access your organizer account</p>
+      <div className="w-full max-w-4xl">
+        <div className="grid md:grid-cols-2 gap-8 items-center">
+          {/* Animation Section */}
+          <div className="hidden md:flex justify-center items-center">
+            <div className="w-full max-w-sm">
+              {logoutAnimation && (
+                <Lottie 
+                  animationData={logoutAnimation}
+                  loop
+                  autoplay
+                  style={{ width: '100%', height: 'auto' }}
+                />
+              )}
+            </div>
           </div>
-        </div>
 
-        <div className="bg-white rounded-2xl shadow-xl overflow-hidden">
-          {error && (
-            <div className="bg-red-50 border-l-4 border-red-500 p-4 mx-6 mt-6">
-              <div className="flex items-center">
-                <span className="text-red-500 text-xl mr-3">⚠️</span>
-                <p className="text-red-700 text-sm">{error}</p>
-              </div>
-            </div>
-          )}
-
-          {success && (
-            <div className="bg-green-50 border-l-4 border-green-500 p-4 mx-6 mt-6">
-              <div className="flex items-center">
-                <span className="text-green-500 text-xl mr-3">✓</span>
-                <p className="text-green-700 text-sm">{success}</p>
-              </div>
-            </div>
-          )}
-
-          <div className="p-8">
-            {/* Google Sign In Button */}
-            <div className="mb-6 flex justify-center">
-              <GoogleLogin
-                onSuccess={handleGoogleSignIn}
-                onError={handleGoogleError}
-                text="signin_with"
-                shape="pill"
-                size="large"
-                theme="filled_blue"
-              />
-            </div>
-
-            <div className="flex items-center gap-4 mb-6">
-              <div className="flex-1 h-px bg-gray-200"></div>
-              <span className="text-sm text-gray-500">Or sign in with email</span>
-              <div className="flex-1 h-px bg-gray-200"></div>
-            </div>
-
-            <form onSubmit={handleSignIn} className="space-y-5">
-              <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-2">Email Address *</label>
-                <input
-                  type="email"
-                  name="email"
-                  value={signinData.email}
-                  onChange={handleSigninChange}
-                  placeholder="your@email.com"
-                  className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition"
-                  required
-                />
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <label className="block text-sm font-semibold text-gray-700">Password *</label>
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="text-xs text-emerald-600 hover:underline font-semibold"
-                  >
-                    {showPassword ? 'Hide' : 'Show'}
-                  </button>
-                </div>
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  name="password"
-                  value={signinData.password}
-                  onChange={handleSigninChange}
-                  placeholder="Enter your password"
-                  className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition"
-                  required
-                />
-              </div>
-
-              <div className="flex items-center">
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    name="rememberMe"
-                    checked={signinData.rememberMe}
-                    onChange={handleSigninChange}
-                    className="w-4 h-4 accent-emerald-600 rounded cursor-pointer"
-                  />
-                  <span className="text-sm text-gray-600">Remember me</span>
-                </label>
-              </div>
-
-              <button
-                type="submit"
-                disabled={loading || googleLoading}
-                className="w-full bg-gradient-to-r from-emerald-600 to-green-600 text-white py-3 rounded-xl font-semibold hover:opacity-95 transition disabled:opacity-60 disabled:cursor-not-allowed mt-6"
-              >
-                {loading ? 'Signing in...' : 'Sign In'}
-              </button>
-            </form>
-
-            <p className="text-center text-sm text-gray-600 mt-6">
-              Don&apos;t have an account?{' '}
+          {/* Form Section */}
+          <div className="w-full">
+            <div className="flex items-center gap-4 mb-8">
               <Link
-                href="/auth/signup"
-                className="text-emerald-600 hover:underline font-semibold"
+                href="/auth"
+                className="text-emerald-600 hover:bg-emerald-50 p-2 rounded-lg transition"
               >
-                Create one here
+                ←
               </Link>
-            </p>
+              <div>
+                <h1 className="text-3xl font-bold text-gray-900">Sign In</h1>
+                <p className="text-gray-600">Access your organizer account</p>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-2xl shadow-xl overflow-hidden">
+              {error && (
+                <div className="bg-red-50 border-l-4 border-red-500 p-4 mx-6 mt-6">
+                  <div className="flex items-center">
+                    <span className="text-red-500 text-xl mr-3">⚠️</span>
+                    <p className="text-red-700 text-sm">{error}</p>
+                  </div>
+                </div>
+              )}
+
+              {success && (
+                <div className="bg-green-50 border-l-4 border-green-500 p-4 mx-6 mt-6">
+                  <div className="flex items-center">
+                    <span className="text-green-500 text-xl mr-3">✓</span>
+                    <p className="text-green-700 text-sm">{success}</p>
+                  </div>
+                </div>
+              )}
+
+              <div className="p-8">
+                {/* Google Sign In Button */}
+                <div className="mb-6 flex justify-center">
+                  <GoogleLogin
+                    onSuccess={handleGoogleSignIn}
+                    onError={handleGoogleError}
+                    text="signin_with"
+                    shape="pill"
+                    size="large"
+                    theme="filled_blue"
+                  />
+                </div>
+
+                <div className="flex items-center gap-4 mb-6">
+                  <div className="flex-1 h-px bg-gray-200"></div>
+                  <span className="text-sm text-gray-500">Or sign in with email</span>
+                  <div className="flex-1 h-px bg-gray-200"></div>
+                </div>
+
+                <form onSubmit={handleSignIn} className="space-y-5">
+                  <div>
+                    <label className="block text-sm font-semibold text-gray-700 mb-2">Email Address *</label>
+                    <input
+                      type="email"
+                      name="email"
+                      value={signinData.email}
+                      onChange={handleSigninChange}
+                      placeholder="your@email.com"
+                      className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition"
+                      required
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <label className="block text-sm font-semibold text-gray-700">Password *</label>
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword(!showPassword)}
+                        className="text-xs text-emerald-600 hover:underline font-semibold"
+                      >
+                        {showPassword ? 'Hide' : 'Show'}
+                      </button>
+                    </div>
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      name="password"
+                      value={signinData.password}
+                      onChange={handleSigninChange}
+                      placeholder="Enter your password"
+                      className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition"
+                      required
+                    />
+                  </div>
+
+                  <div className="flex items-center">
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        name="rememberMe"
+                        checked={signinData.rememberMe}
+                        onChange={handleSigninChange}
+                        className="w-4 h-4 accent-emerald-600 rounded cursor-pointer"
+                      />
+                      <span className="text-sm text-gray-600">Remember me</span>
+                    </label>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={loading || googleLoading}
+                    className="w-full bg-gradient-to-r from-emerald-600 to-green-600 text-white py-3 rounded-xl font-semibold hover:opacity-95 transition disabled:opacity-60 disabled:cursor-not-allowed mt-6"
+                  >
+                    {loading ? 'Signing in...' : 'Sign In'}
+                  </button>
+                </form>
+
+                <p className="text-center text-sm text-gray-600 mt-6">
+                  Don&apos;t have an account?{' '}
+                  <Link
+                    href="/auth/signup"
+                    className="text-emerald-600 hover:underline font-semibold"
+                  >
+                    Create one here
+                  </Link>
+                </p>
+              </div>
+            </div>
           </div>
         </div>
       </div>
