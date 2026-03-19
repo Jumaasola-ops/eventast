@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getEvent as getMemoryEvent } from '@/lib/db';
-import { ensureBaseTables, getPg } from '@/lib/supabase';
+import { ensureBaseTables, supabaseAdmin } from '@/lib/supabase';
 
 export async function GET(
   req: NextRequest,
@@ -12,29 +12,31 @@ export async function GET(
       return NextResponse.json({ error: 'Missing event ID' }, { status: 400 });
     }
 
-    // Try Postgres first
-    const pg = getPg();
-    if (pg) {
+    // Try Supabase first
+    if (supabaseAdmin) {
       try {
         await ensureBaseTables();
-        const client = await pg.connect();
-        try {
-          const result = await client.query('SELECT * FROM events WHERE id = $1', [id]);
-          
-          if (result.rows.length > 0) {
-            const data = result.rows[0];
-            // Sanitize tickets field to ensure valid JSON
-            const event = {
-              ...data,
-              tickets: Array.isArray(data.tickets) ? data.tickets : (typeof data.tickets === 'string' ? JSON.parse(data.tickets) : [])
-            };
-            return NextResponse.json({ event });
-          }
+        const { data: events, error } = await supabaseAdmin
+          .from('events')
+          .select('*')
+          .eq('id', id);
 
-          // Not found in Postgres, try in-memory
+        if (!error && events && events.length > 0) {
+          const data = events[0];
+          // Sanitize tickets field to ensure valid JSON
+          const event = {
+            ...data,
+            tickets: Array.isArray(data.tickets) ? data.tickets : (typeof data.tickets === 'string' ? JSON.parse(data.tickets) : [])
+          };
+          return NextResponse.json({ event });
+        }
+
+        if (error) {
+          const message = error instanceof Error ? error.message : 'Database error';
+          console.error('[GET /backend/events/:id] Database error:', message);
+        } else {
+          // Not found in database, try in-memory
           console.log('[GET /api/events/:id] Not found in database, checking in-memory store');
-        } finally {
-          client.release();
         }
       } catch (e: unknown) {
         const message = e instanceof Error ? e.message : 'Database error';

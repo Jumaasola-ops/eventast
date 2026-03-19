@@ -1,4 +1,4 @@
-import { ensureBaseTables, ensurePerEventTables, getPg, supabase } from './supabase';
+import { ensureBaseTables, ensurePerEventTables, supabaseAdmin, supabase } from './supabase';
 import { sendTicketEmail } from './emailTemplates';
 import { cachedQuery, clearCachePattern } from './cache';
 
@@ -33,18 +33,20 @@ export async function finalizeBookingFromSession(params: {
   paymentStatus: 'success' | 'failed';
   paymentMethod: 'paystack' | 'mpesa';
 }): Promise<FinalizeResult | null> {
-  const pg = getPg();
-  if (!pg) throw new Error('Database not configured');
-  await pg.connect();
+  if (!supabaseAdmin) throw new Error('Database not configured');
+  
   try {
     await ensureBaseTables();
 
     // Load session by provider reference
-    const sessRes = await pg.query(
-      'select * from payments_sessions where provider_reference = $1 limit 1',
-      [params.providerReference]
-    );
-    if (sessRes.rowCount === 0) return null;
+    const { data: sessionData, error: sessionError } = await supabaseAdmin
+      .from('payments_sessions')
+      .select('*')
+      .eq('provider_reference', params.providerReference)
+      .limit(1)
+      .single();
+    
+    if (sessionError || !sessionData) return null;
     type SessionRow = {
       id: string;
       event_id: string;
@@ -56,16 +58,20 @@ export async function finalizeBookingFromSession(params: {
       total: number | string;
       status: string;
     };
-    const session = sessRes.rows[0] as unknown as SessionRow;
+    const session = sessionData as unknown as SessionRow;
 
     // If already completed, return existing booking lookup if present
     if (session.status === 'completed') {
       // Best-effort: try to fetch booking from index if any code matches metadata
-      const idx = await pg.query('select * from bookings_index where user_email = $1 and event_id = $2 order by created_at desc limit 1', [
-        session.user_email,
-        session.event_id,
-      ]);
-      if (idx.rowCount > 0) {
+      const { data: bookings, error: idxError } = await supabaseAdmin
+        .from('bookings_index')
+        .select('*')
+        .eq('user_email', session.user_email)
+        .eq('event_id', session.event_id)
+        .order('created_at', { ascending: false })
+        .limit(1);
+      
+      if (!idxError && bookings && bookings.length > 0) {
         type BookingIdxRow = {
           code: string;
           user_email: string;
@@ -79,7 +85,7 @@ export async function finalizeBookingFromSession(params: {
           payment_status?: string | null;
           payment_reference?: string | null;
         };
-        const row = idx.rows[0] as unknown as BookingIdxRow;
+        const row = bookings[0] as unknown as BookingIdxRow;
         return {
           booking: {
             code: String(row.code),
@@ -102,66 +108,43 @@ export async function finalizeBookingFromSession(params: {
 
     // If failed, mark session and return
     if (params.paymentStatus === 'failed') {
-      await pg.query('update payments_sessions set status = $1, updated_at = now() where id = $2', [
-        'failed',
-        session.id,
-      ]);
+      await supabaseAdmin
+        .from('payments_sessions')
+        .update({ status: 'failed', updated_at: new Date().toISOString() })
+        .eq('id', session.id);
       return null;
     }
 
     const eventId = String(session.event_id);
     await ensurePerEventTables(eventId);
-    const safeId = eventId.replace(/[^a-zA-Z0-9_-]/g, '');
-    const bookingsTable = `e_${safeId}_bookings`;
 
     const code = generateTicketCode(params.providerReference);
     const price = Number(session.price);
     const quantity = Number(session.quantity);
     const total = Number(session.total);
 
-    // Insert into per-event bookings
-    await pg.query(
-      `insert into ${bookingsTable} (user_email, user_name, tier, price, quantity, total, code, status, payment_method, payment_status, payment_reference)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-      [
-        session.user_email,
-        session.user_name ?? null,
-        session.tier,
-        price,
-        quantity,
-        total,
-        code,
-        'confirmed',
-        params.paymentMethod,
-        'success',
-        params.providerReference,
-      ]
-    );
-
     // Index into global table
-    await pg.query(
-      `insert into bookings_index (code, event_id, user_email, user_name, tier, price, quantity, total, payment_method, payment_status, payment_reference)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) on conflict (code) do nothing`,
-      [
+    await supabaseAdmin
+      .from('bookings_index')
+      .insert({
         code,
-        eventId,
-        session.user_email,
-        session.user_name ?? null,
-        session.tier,
+        event_id: eventId,
+        user_email: session.user_email,
+        user_name: session.user_name ?? null,
+        tier: session.tier,
         price,
         quantity,
         total,
-        params.paymentMethod,
-        'success',
-        params.providerReference,
-      ]
-    );
+        payment_method: params.paymentMethod,
+        payment_status: 'success',
+        payment_reference: params.providerReference,
+      });
 
     // Mark session completed
-    await pg.query('update payments_sessions set status = $1, updated_at = now() where id = $2', [
-      'completed',
-      session.id,
-    ]);
+    await supabaseAdmin
+      .from('payments_sessions')
+      .update({ status: 'completed', updated_at: new Date().toISOString() })
+      .eq('id', session.id);
 
     // Clear booking-related cache after creation
     clearCachePattern('booking');
@@ -216,8 +199,9 @@ export async function finalizeBookingFromSession(params: {
         paymentReference: params.providerReference,
       },
     };
-  } finally {
-    await pg.end();
+  } catch (error) {
+    console.error('[finalizeBookingFromSession] Error:', error);
+    throw error;
   }
 }
 

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { ensureBaseTables, getPg } from '@/lib/supabase';
+import { supabaseAdmin, ensureBaseTables } from '@/lib/supabase';
 
 export async function GET(
   req: NextRequest,
@@ -14,187 +14,146 @@ export async function GET(
       return NextResponse.json({ error: 'Invalid code' }, { status: 400 });
     }
 
-    const pg = getPg();
-    if (!pg) {
+    if (!supabaseAdmin) {
       return NextResponse.json({ error: 'Database not configured' }, { status: 500 });
     }
 
-    const client = await pg.connect();
-    try {
-      await ensureBaseTables();
+    await ensureBaseTables();
 
-      const bookingRes = await client.query(
-        `SELECT code, event_id, user_email, user_name, tier, price, quantity, total, payment_status, checked_in_at
-         FROM bookings_index
-         WHERE code = $1
-         LIMIT 1`,
-        [code.toUpperCase()]
-      );
+    // Get booking by code
+    const { data: bookings, error: bookingError } = await supabaseAdmin
+      .from('bookings_index')
+      .select('code, event_id, user_email, user_name, tier, price, quantity, total, payment_status, checked_in_at')
+      .eq('code', code.toUpperCase())
+      .limit(1);
 
-      interface BookingRow {
-        code: string;
-        event_id: string;
-        user_email: string;
-        user_name: string | null;
-        tier: string;
-        price: number;
-        quantity: number;
-        total: number;
-        payment_status: string;
-        checked_in_at: string | null;
-      }
-
-      const booking = bookingRes.rows[0] as BookingRow | undefined;
-
-      if (!booking) {
-        return NextResponse.json(
-          { error: 'Booking not found' },
-          { status: 404 }
-        );
-      }
-
-      const eventRes = await client.query(
-        `SELECT id, title, date, time, venue, category, description, banner_url, capacity, organizer, contact
-         FROM events
-         WHERE id = $1
-         LIMIT 1`,
-        [booking.event_id]
-      );
-
-      interface EventRow {
-        id: string;
-        title: string;
-        date: string;
-        time: string | null;
-        venue: string;
-        category: string | null;
-        description: string | null;
-        banner_url: string | null;
-        capacity: number | null;
-        organizer: string | null;
-        contact: string | null;
-      }
-
-      const event = eventRes.rows[0] as EventRow | undefined;
-
-      if (!event) {
-        return NextResponse.json(
-          { error: 'Event not found' },
-          { status: 404 }
-        );
-      }
-
-      const alreadyCheckedIn = !!booking.checked_in_at;
-
-      if (shouldCheckIn && !alreadyCheckedIn) {
-        const now = new Date().toISOString();
-        await client.query(
-          `UPDATE bookings_index
-           SET checked_in_at = $1, updated_at = now()
-           WHERE code = $2`,
-          [now, code.toUpperCase()]
-        );
-
-        return NextResponse.json(
-          {
-            booking: {
-              code: booking.code,
-              userEmail: booking.user_email,
-              userName: booking.user_name,
-              tier: booking.tier,
-              price: booking.price,
-              quantity: booking.quantity,
-              total: booking.total,
-              paymentStatus: booking.payment_status,
-              checkedInAt: now,
-              alreadyWasCheckedIn: false,
-            },
-            event: {
-              id: event.id,
-              title: event.title,
-              date: event.date,
-              time: event.time,
-              venue: event.venue,
-              category: event.category,
-              organizer: event.organizer,
-              banner_url: event.banner_url,
-            },
-            checkInResult: {
-              success: true,
-              message: 'Ticket checked in successfully',
-              previouslyCheckedIn: false,
-            },
-          },
-          { status: 200 }
-        );
-      } else if (shouldCheckIn && alreadyCheckedIn) {
-        return NextResponse.json(
-          {
-            booking: {
-              code: booking.code,
-              userEmail: booking.user_email,
-              userName: booking.user_name,
-              tier: booking.tier,
-              price: booking.price,
-              quantity: booking.quantity,
-              total: booking.total,
-              paymentStatus: booking.payment_status,
-              checkedInAt: booking.checked_in_at,
-              alreadyWasCheckedIn: true,
-            },
-            event: {
-              id: event.id,
-              title: event.title,
-              date: event.date,
-              time: event.time,
-              venue: event.venue,
-              category: event.category,
-              organizer: event.organizer,
-              banner_url: event.banner_url,
-            },
-            checkInResult: {
-              success: true,
-              message: 'Ticket already checked in',
-              previouslyCheckedIn: true,
-              checkedInAt: booking.checked_in_at,
-            },
-          },
-          { status: 200 }
-        );
-      }
-
-      return NextResponse.json(
-        {
-          booking: {
-            code: booking.code,
-            userEmail: booking.user_email,
-            userName: booking.user_name,
-            tier: booking.tier,
-            price: booking.price,
-            quantity: booking.quantity,
-            total: booking.total,
-            paymentStatus: booking.payment_status,
-            checkedInAt: booking.checked_in_at,
-          },
-          event: {
-            id: event.id,
-            title: event.title,
-            date: event.date,
-            time: event.time,
-            venue: event.venue,
-            category: event.category,
-            organizer: event.organizer,
-            banner_url: event.banner_url,
-          },
-        },
-        { status: 200 }
-      );
-    } finally {
-      client.release();
+    if (bookingError || !bookings || bookings.length === 0) {
+      return NextResponse.json({ error: 'Booking not found' }, { status: 404 });
     }
+
+    type BookingRow = typeof bookings[0];
+    const booking = bookings[0] as BookingRow;
+
+    // Get event details
+    const { data: events, error: eventError } = await supabaseAdmin
+      .from('events')
+      .select('id, title, date, time, venue, category, description, banner_url, capacity, organizer, contact')
+      .eq('id', booking.event_id)
+      .limit(1);
+
+    if (eventError || !events || events.length === 0) {
+      return NextResponse.json({ error: 'Event not found' }, { status: 404 });
+    }
+
+    type EventRow = typeof events[0];
+    const event = events[0] as EventRow;
+    const alreadyCheckedIn = !!booking.checked_in_at;
+
+    // Check in the ticket if requested and not already checked in
+    if (shouldCheckIn && !alreadyCheckedIn) {
+      const now = new Date().toISOString();
+      const { error: updateError } = await supabaseAdmin
+        .from('bookings_index')
+        .update({
+          checked_in_at: now,
+          updated_at: now,
+        })
+        .eq('code', code.toUpperCase());
+
+      if (updateError) {
+        console.error('[GET /api/bookings/[code]] Check-in update error:', updateError);
+        throw updateError;
+      }
+
+      return NextResponse.json({
+        booking: {
+          code: booking.code,
+          userEmail: booking.user_email,
+          userName: booking.user_name,
+          tier: booking.tier,
+          price: booking.price,
+          quantity: booking.quantity,
+          total: booking.total,
+          paymentStatus: booking.payment_status,
+          checkedInAt: now,
+          alreadyWasCheckedIn: false,
+        },
+        event: {
+          id: event.id,
+          title: event.title,
+          date: event.date,
+          time: event.time,
+          venue: event.venue,
+          category: event.category,
+          organizer: event.organizer,
+          banner_url: event.banner_url,
+        },
+        checkInResult: {
+          success: true,
+          message: 'Ticket checked in successfully',
+          previouslyCheckedIn: false,
+        },
+      }, { status: 200 });
+    } else if (shouldCheckIn && alreadyCheckedIn) {
+      return NextResponse.json({
+        booking: {
+          code: booking.code,
+          userEmail: booking.user_email,
+          userName: booking.user_name,
+          tier: booking.tier,
+          price: booking.price,
+          quantity: booking.quantity,
+          total: booking.total,
+          paymentStatus: booking.payment_status,
+          checkedInAt: booking.checked_in_at,
+          alreadyWasCheckedIn: true,
+        },
+        event: {
+          id: event.id,
+          title: event.title,
+          date: event.date,
+          time: event.time,
+          venue: event.venue,
+          category: event.category,
+          organizer: event.organizer,
+          banner_url: event.banner_url,
+        },
+        checkInResult: {
+          success: true,
+          message: 'Ticket already checked in',
+          previouslyCheckedIn: true,
+          checkedInAt: booking.checked_in_at,
+        },
+      }, { status: 200 });
+    }
+
+    // Return booking info without checking in
+    return NextResponse.json({
+      booking: {
+        code: booking.code,
+        userEmail: booking.user_email,
+        userName: booking.user_name,
+        tier: booking.tier,
+        price: booking.price,
+        quantity: booking.quantity,
+        total: booking.total,
+        paymentStatus: booking.payment_status,
+        checkedInAt: booking.checked_in_at,
+      },
+      event: {
+        id: event.id,
+        title: event.title,
+        date: event.date,
+        time: event.time,
+        venue: event.venue,
+        category: event.category,
+        organizer: event.organizer,
+        banner_url: event.banner_url,
+      },
+    }, { status: 200 });
   } catch (e: unknown) {
     const message = e instanceof Error ? e.message : 'Failed to lookup booking';
-    console.error('[GET /api/bookings/[code]]', message);
+    console.error('[GET /api/bookings/[code]] Error:', message);
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

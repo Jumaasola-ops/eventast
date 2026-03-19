@@ -1,4 +1,4 @@
-import { getPg, supabase } from './supabase';
+import { supabaseAdmin } from './supabase';
 import { type UserTierLevel, type UserTier, type TierBenefit } from '@/types/userTier';
 
 // Server-only functions for user tier management
@@ -7,8 +7,8 @@ import { type UserTierLevel, type UserTier, type TierBenefit } from '@/types/use
  * Get user tier by email
  */
 export async function getUserTierByEmail(email: string): Promise<UserTier | null> {
-  if (supabase) {
-    const { data, error } = await supabase
+  if (supabaseAdmin) {
+    const { data, error } = await supabaseAdmin
       .from('user_tiers')
       .select('*')
       .eq('user_email', email)
@@ -20,27 +20,7 @@ export async function getUserTierByEmail(email: string): Promise<UserTier | null
     return data as UserTier | null;
   }
 
-  const pg = getPg();
-  if (!pg) return null;
-
-  try {
-    const client = await pg.connect();
-    try {
-      const result = await client.query(
-        `SELECT * FROM user_tiers 
-         WHERE user_email = $1 
-         AND (valid_until IS NULL OR valid_until > NOW())
-         LIMIT 1`,
-        [email]
-      );
-      return (result.rows[0] as UserTier) || null;
-    } finally {
-      client.release();
-    }
-  } catch (error) {
-    console.error('[getUserTierByEmail] Database error:', error);
-    return null;
-  }
+  return null;
 }
 
 /**
@@ -55,38 +35,26 @@ export async function setUserTier(params: {
   tier_notes?: string;
   metadata?: any;
 }): Promise<UserTier | null> {
-  const pg = getPg();
-  if (!pg) return null;
+  if (!supabaseAdmin) return null;
 
   try {
-    const client = await pg.connect();
-    try {
-      const result = await client.query(
-        `INSERT INTO user_tiers (
-          user_id, user_email, tier_level, assigned_by, valid_until, tier_notes, metadata
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7)
-        ON CONFLICT (user_email) DO UPDATE SET
-          tier_level = EXCLUDED.tier_level,
-          assigned_by = EXCLUDED.assigned_by,
-          valid_until = EXCLUDED.valid_until,
-          tier_notes = EXCLUDED.tier_notes,
-          metadata = EXCLUDED.metadata,
-          updated_at = NOW()
-        RETURNING *`,
-        [
-          params.user_id || null,
-          params.user_email,
-          params.tier_level,
-          params.assigned_by || 'system',
-          params.valid_until || null,
-          params.tier_notes || null,
-          params.metadata || null,
-        ]
-      );
-      return (result.rows[0] as UserTier) || null;
-    } finally {
-      client.release();
-    }
+    const { data, error } = await supabaseAdmin
+      .from('user_tiers')
+      .upsert({
+        user_id: params.user_id || null,
+        user_email: params.user_email,
+        tier_level: params.tier_level,
+        assigned_by: params.assigned_by || 'system',
+        valid_until: params.valid_until || null,
+        tier_notes: params.tier_notes || null,
+        metadata: params.metadata || null,
+        updated_at: new Date().toISOString(),
+      }, { onConflict: 'user_email' })
+      .select('*')
+      .single();
+    
+    if (error) throw error;
+    return data as UserTier;
   } catch (error) {
     console.error('[setUserTier] Database error:', error);
     return null;
@@ -97,8 +65,8 @@ export async function setUserTier(params: {
  * Get tier benefits for a specific tier level
  */
 export async function getTierBenefits(tier_level: UserTierLevel): Promise<TierBenefit[]> {
-  if (supabase) {
-    const { data, error } = await supabase
+  if (supabaseAdmin) {
+    const { data, error } = await supabaseAdmin
       .from('tier_benefits')
       .select('*')
       .eq('tier_level', tier_level);
@@ -110,24 +78,7 @@ export async function getTierBenefits(tier_level: UserTierLevel): Promise<TierBe
     return data as TierBenefit[];
   }
 
-  const pg = getPg();
-  if (!pg) return [];
-
-  try {
-    const client = await pg.connect();
-    try {
-      const result = await client.query(
-        `SELECT * FROM tier_benefits WHERE tier_level = $1`,
-        [tier_level]
-      );
-      return result.rows as TierBenefit[];
-    } finally {
-      client.release();
-    }
-  } catch (error) {
-    console.error('[getTierBenefits] Database error:', error);
-    return [];
-  }
+  return [];
 }
 
 /**
@@ -135,31 +86,24 @@ export async function getTierBenefits(tier_level: UserTierLevel): Promise<TierBe
  * Auto-promote users based on number of successful bookings
  */
 export async function determineUserTierFromHistory(email: string): Promise<UserTierLevel> {
-  const pg = getPg();
-  if (!pg) return 'GENERAL';
+  if (!supabaseAdmin) return 'GENERAL';
 
   try {
-    const client = await pg.connect();
-    try {
-      // Count successful bookings
-      const result = await client.query(
-        `SELECT COUNT(*) as booking_count 
-         FROM bookings_index 
-         WHERE user_email = $1 
-         AND payment_status = 'success'`,
-        [email]
-      );
+    // Count successful bookings
+    const { data: bookings, error } = await supabaseAdmin
+      .from('bookings_index')
+      .select('*', { count: 'exact' })
+      .eq('user_email', email)
+      .eq('payment_status', 'success');
 
-      const bookingCount = parseInt(result.rows[0]?.booking_count || '0', 10);
+    if (error) throw error;
+    const bookingCount = bookings?.length || 0;
 
-      // Auto-tier logic
-      if (bookingCount >= 10) return 'VVIP';
-      if (bookingCount >= 5) return 'VIP';
-      if (bookingCount >= 2) return 'REGULAR';
-      return 'GENERAL';
-    } finally {
-      client.release();
-    }
+    // Auto-tier logic
+    if (bookingCount >= 10) return 'VVIP';
+    if (bookingCount >= 5) return 'VIP';
+    if (bookingCount >= 2) return 'REGULAR';
+    return 'GENERAL';
   } catch (error) {
     console.error('[determineUserTierFromHistory] Database error:', error);
     return 'GENERAL';

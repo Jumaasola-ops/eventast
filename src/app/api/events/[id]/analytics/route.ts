@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getPg } from '@/lib/supabase';
+import { supabaseAdmin } from '@/lib/supabase';
 import { cachedQuery } from '@/lib/cache';
 
 export async function GET(
@@ -29,8 +29,7 @@ export async function GET(
 }
 
 async function fetchAnalyticsData(id: string) {
-  const pg = getPg();
-  if (!pg) {
+  if (!supabaseAdmin) {
     return {
       salesOverTime: [],
       byTier: [],
@@ -46,106 +45,112 @@ async function fetchAnalyticsData(id: string) {
     };
   }
 
-  const client = await pg.connect();
   try {
-    // Get sales by date
-    const salesRes = await client.query(
-      `select 
-        created_at::date as date,
-        count(*) as tickets,
-        sum(total)::numeric as revenue
-      from bookings_index 
-      where event_id = $1 
-      group by created_at::date
-      order by created_at::date`,
-      [id]
-    );
+    // Get all bookings for this event
+    const { data: bookings, error: bookingsError } = await supabaseAdmin
+      .from('bookings_index')
+      .select('created_at, tier, total, quantity, status, user_email')
+      .eq('event_id', id);
 
-    // Get sales by tier
-    const tierRes = await client.query(
-      `select 
-        tier,
-        count(*) as tickets,
-        sum(total)::numeric as revenue
-      from bookings_index 
-      where event_id = $1 
-      group by tier
-      order by tier`,
-      [id]
-    );
+    if (bookingsError) throw bookingsError;
 
-    // Get total stats
-    const totalRes = await client.query(
-      `select 
-        sum(total)::numeric as total_revenue,
-        sum(quantity) as total_tickets,
-        count(distinct user_email) as unique_customers
-      from bookings_index 
-      where event_id = $1`,
-      [id]
-    );
+    // Get event details
+    const { data: events, error: eventError } = await supabaseAdmin
+      .from('events')
+      .select('id, title, date, capacity')
+      .eq('id', id)
+      .single();
 
-    // Get bookings by day of week
-    const dayOfWeekRes = await client.query(
-      `select 
-        to_char(created_at, 'Dy') as day_name,
-        count(*) as booking_count
-      from bookings_index 
-      where event_id = $1
-      group by to_char(created_at, 'Dy')`,
-      [id]
-    );
+    if (eventError) throw eventError;
+
+    const bookingsList = bookings || [];
+    const eventDetails = events || { capacity: 0, title: '', date: null };
+
+    // Process bookings data
+    const salesByDate: Record<string, { tickets: number; revenue: number }> = {};
+    const salesByTier: Record<string, { tickets: number; revenue: number }> = {};
+    const bookingsByDay: Record<string, number> = {};
+    const bookingsByHour: Record<string, number> = {};
+    const statsByStatus: Record<string, number> = {};
+    const uniqueCustomers = new Set<string>();
+    let totalRevenue = 0;
+    let totalTickets = 0;
+
+    bookingsList.forEach((booking: any) => {
+      const createdAt = new Date(booking.created_at);
+      const dateKey = createdAt.toISOString().split('T')[0];
+      const dayName = createdAt.toLocaleDateString('en-US', { weekday: 'short' });
+      const hour = createdAt.getHours().toString().padStart(2, '0') + ':00';
+      const tier = booking.tier || 'unknown';
+      const revenue = Number(booking.total) || 0;
+      const quantity = Number(booking.quantity) || 1;
+
+      // Sales by date
+      if (!salesByDate[dateKey]) salesByDate[dateKey] = { tickets: 0, revenue: 0 };
+      salesByDate[dateKey].tickets += quantity;
+      salesByDate[dateKey].revenue += revenue;
+
+      // Sales by tier
+      if (!salesByTier[tier]) salesByTier[tier] = { tickets: 0, revenue: 0 };
+      salesByTier[tier].tickets += quantity;
+      salesByTier[tier].revenue += revenue;
+
+      // Bookings by day
+      bookingsByDay[dayName] = (bookingsByDay[dayName] || 0) + 1;
+
+      // Bookings by hour
+      bookingsByHour[hour] = (bookingsByHour[hour] || 0) + 1;
+
+      // Status tracking
+      statsByStatus[booking.status || 'confirmed'] = (statsByStatus[booking.status || 'confirmed'] || 0) + 1;
+
+      // Unique customers
+      if (booking.user_email) uniqueCustomers.add(booking.user_email);
+
+      // Totals
+      totalRevenue += revenue;
+      totalTickets += quantity;
+    });
+
+    // Format sales over time
+    const salesOverTime = Object.entries(salesByDate)
+      .sort(([dateA], [dateB]) => dateA.localeCompare(dateB))
+      .map(([date, data]) => ({
+        date,
+        tickets: data.tickets,
+        revenue: data.revenue
+      }));
+
+    // Format by tier
+    const byTier = Object.entries(salesByTier).map(([tier, data]) => ({
+      tier,
+      tickets: data.tickets,
+      revenue: data.revenue
+    }));
+
+    // Format bookings by day
+    const bookingsByDayArray = Object.entries(bookingsByDay).map(([day, count]) => ({
+      day,
+      count
+    }));
 
     // Get peak booking hour
-    const peakHourRes = await client.query(
-      `select 
-        to_char(created_at, 'HH24:00') as hour,
-        count(*) as booking_count
-      from bookings_index 
-      where event_id = $1
-      group by to_char(created_at, 'HH24:00')
-      order by booking_count desc
-      limit 1`,
-      [id]
-    );
+    const peakHour = Object.entries(bookingsByHour).sort(([, a], [, b]) => b - a)[0];
+    const peakBookingTime = peakHour?.[0] || 'N/A';
+    const peakBookingCount = peakHour?.[1] || 0;
 
-    // Get event details for capacity
-    const eventRes = await client.query(
-      'select capacity, title, date from events where id = $1',
-      [id]
-    );
-
-    const eventDetails = eventRes.rows[0] || { capacity: 0, title: '', date: null };
-    const totalTickets = Number(totalRes.rows[0]?.total_tickets || 0);
+    // Calculate metrics
     const capacity = Number(eventDetails.capacity) || 1000;
-    const occupancyRate = Math.round((totalTickets / capacity) * 100);
     const ticketsRemaining = Math.max(0, capacity - totalTickets);
+    const occupancyRate = Math.round((totalTickets / capacity) * 100);
+    const averageTicketPrice = totalTickets > 0 ? Math.round((totalRevenue / totalTickets) * 100) / 100 : 0;
+    const conversionRate = uniqueCustomers.size > 0 ? Math.round((totalTickets / uniqueCustomers.size) * 100) : 0;
 
-    // Get cancellation stats
-    const cancellationRes = await client.query(
-      `select 
-        status,
-        count(*) as count
-      from bookings_index 
-      where event_id = $1
-      group by status`,
-      [id]
-    );
-
-    const statsByStatus = cancellationRes.rows.reduce((acc: any, row: any) => {
-      acc[row.status] = Number(row.count);
-      return acc;
-    }, {});
-
+    // Calculate cancellation rate
     const confirmedCount = statsByStatus.confirmed || 0;
     const cancelledCount = statsByStatus.cancelled || 0;
     const totalBookings = confirmedCount + cancelledCount;
     const cancellationRate = totalBookings > 0 ? Math.round((cancelledCount / totalBookings) * 100) : 0;
-
-    const total = totalRes.rows[0] || { total_revenue: 0, total_tickets: 0, unique_customers: 0 };
-    const totalRevenue = Number(total.total_revenue || 0);
-    const uniqueCustomers = Number(total.unique_customers || 0);
-    const averageTicketPrice = totalTickets > 0 ? Math.round((totalRevenue / totalTickets) * 100) / 100 : 0;
 
     return {
       event: {
@@ -156,33 +161,35 @@ async function fetchAnalyticsData(id: string) {
         ticketsRemaining,
         occupancyRate
       },
-      salesOverTime: salesRes.rows.map((row: any) => ({
-        date: row.date,
-        tickets: Number(row.tickets),
-        revenue: Number(row.revenue || 0)
-      })),
-      bookingsByDay: dayOfWeekRes.rows.map((row: any) => ({
-        day: row.day_name,
-        count: Number(row.booking_count)
-      })),
-      byTier: tierRes.rows.map((row: any) => ({
-        tier: row.tier,
-        tickets: Number(row.tickets),
-        revenue: Number(row.revenue || 0)
-      })),
+      salesOverTime,
+      bookingsByDay: bookingsByDayArray,
+      byTier,
       stats: {
         totalRevenue: Math.round(totalRevenue * 100) / 100,
         totalTickets,
-        uniqueCustomers,
+        uniqueCustomers: uniqueCustomers.size,
         averageTicketPrice,
-        conversionRate: uniqueCustomers > 0 ? Math.round((totalTickets / uniqueCustomers) * 100) : 0,
+        conversionRate,
         cancellationRate,
         occupancyRate
       },
-      peakBookingTime: peakHourRes.rows[0]?.hour || 'N/A',
-      peakBookingCount: peakHourRes.rows[0]?.booking_count || 0
+      peakBookingTime,
+      peakBookingCount
     };
-  } finally {
-    client.release();
+  } catch (error) {
+    console.error('[fetchAnalyticsData] Error:', error);
+    return {
+      salesOverTime: [],
+      byTier: [],
+      totalRevenue: 0,
+      totalTickets: 0,
+      conversionRate: 0,
+      averageTicketPrice: 0,
+      peakBookingTime: null,
+      cancellationRate: 0,
+      bookingsByDay: [],
+      ticketsRemaining: 0,
+      occupancyRate: 0
+    };
   }
 }

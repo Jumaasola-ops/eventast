@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth as adminAuth, db } from '@/lib/firebaseAdmin';
 import { generateToken, JWTPayload } from '@/lib/jwt';
-import { getPg } from '@/lib/supabase';
+import { supabaseAdmin } from '@/lib/supabase';
 import { redisIncr, redisSet } from '@/lib/redis';
 
 const RATE_LIMIT_MAX_ATTEMPTS = 5;
@@ -109,27 +109,19 @@ export async function POST(request: NextRequest) {
 
       // Log admin signin to Supabase
       try {
-        const pg = getPg();
-        if (pg) {
-          const client = await pg.connect();
-          try {
-            await client.query(
-              `INSERT INTO public.auth_audit_logs (user_email, event_type, ip_address, user_agent, status, device_info)
-               VALUES ($1, $2, $3, $4, $5, $6)`,
-              [
-                ADMIN_EMAIL,
-                'signin',
-                clientIP,
-                request.headers.get('user-agent'),
-                'success',
-                JSON.stringify({
-                  browser: request.headers.get('user-agent')?.split(' ').pop() || 'unknown',
-                }),
-              ]
-            );
-          } finally {
-            client.release();
-          }
+        if (supabaseAdmin) {
+          await supabaseAdmin
+            .from('auth_audit_logs')
+            .insert({
+              user_email: ADMIN_EMAIL,
+              event_type: 'signin',
+              ip_address: clientIP,
+              user_agent: request.headers.get('user-agent'),
+              status: 'success',
+              device_info: JSON.stringify({
+                browser: request.headers.get('user-agent')?.split(' ').pop() || 'unknown',
+              }),
+            });
         }
       } catch (supabaseLogError) {
         console.warn('Failed to log admin signin to Supabase:', supabaseLogError);
@@ -224,28 +216,20 @@ export async function POST(request: NextRequest) {
 
       // Log to Supabase auth_audit_logs table
       try {
-        const pg = getPg();
-        if (pg) {
-          const client = await pg.connect();
-          try {
-            await client.query(
-              `INSERT INTO public.auth_audit_logs (user_id, user_email, event_type, ip_address, user_agent, status, device_info)
-               VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-              [
-                decodedToken.uid,
-                decodedToken.email || sanitizedEmail,
-                'signin',
-                clientIP,
-                request.headers.get('user-agent'),
-                'success',
-                JSON.stringify({
-                  browser: request.headers.get('user-agent')?.split(' ').pop() || 'unknown',
-                }),
-              ]
-            );
-          } finally {
-            client.release();
-          }
+        if (supabaseAdmin) {
+          await supabaseAdmin
+            .from('auth_audit_logs')
+            .insert({
+              user_id: decodedToken.uid,
+              user_email: decodedToken.email || sanitizedEmail,
+              event_type: 'signin',
+              ip_address: clientIP,
+              user_agent: request.headers.get('user-agent'),
+              status: 'success',
+              device_info: JSON.stringify({
+                browser: request.headers.get('user-agent')?.split(' ').pop() || 'unknown',
+              }),
+            });
         }
       } catch (supabaseLogError) {
         console.warn('Failed to log to Supabase:', supabaseLogError);
@@ -293,3 +277,4 @@ export async function POST(request: NextRequest) {
     );
   }
 }
+

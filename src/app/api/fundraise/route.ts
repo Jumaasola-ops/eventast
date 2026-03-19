@@ -1,64 +1,69 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { ensureBaseTables, getPg } from '@/lib/supabase';
+import { ensureBaseTables, supabaseAdmin } from '@/lib/supabase';
 import { getTokenFromRequest, verifyToken } from '@/lib/jwt';
 
 // List public fundraisers with aggregated totals (raised + supporters)
 export async function GET(req: NextRequest) {
   try {
-    const pg = getPg();
-    if (!pg) {
+    if (!supabaseAdmin) {
       return NextResponse.json({ fundraisers: [] }, { status: 200 });
     }
 
     await ensureBaseTables();
-    const client = await pg.connect();
-    try {
-      const { searchParams } = new URL(req.url);
-      const q = (searchParams.get('q') || '').trim();
-      const category = (searchParams.get('category') || '').trim();
-      const limit = Math.min(Number(searchParams.get('limit')) || 24, 50);
+    const { searchParams } = new URL(req.url);
+    const q = (searchParams.get('q') || '').trim();
+    const category = (searchParams.get('category') || '').trim();
+    const limit = Math.min(Number(searchParams.get('limit')) || 24, 50);
 
-      const values: any[] = ['live'];
-      const where: string[] = ['f.status = $1'];
+    // Fetch fundraisers
+    let query = supabaseAdmin
+      .from('fundraisers')
+      .select('id, title, slug, category, goal_amount, currency, cover_image_url, status')
+      .eq('status', 'live')
+      .order('created_at', { ascending: false })
+      .limit(limit);
 
-      if (q) {
-        values.push(`%${q.toLowerCase()}%`);
-        where.push(`(lower(f.title) LIKE $${values.length} OR lower(f.story) LIKE $${values.length})`);
-      }
-
-      if (category) {
-        values.push(category);
-        where.push(`f.category = $${values.length}`);
-      }
-
-      values.push(limit);
-
-      const sql = `
-        SELECT
-          f.id,
-          f.title,
-          f.slug,
-          f.category,
-          f.goal_amount,
-          f.currency,
-          f.cover_image_url,
-          f.status,
-          COALESCE(SUM(d.amount), 0) AS raised_amount,
-          COUNT(d.*) AS supporters
-        FROM fundraisers f
-        LEFT JOIN fundraiser_donations d
-          ON d.fundraiser_id = f.id
-        WHERE ${where.join(' AND ')}
-        GROUP BY f.id
-        ORDER BY f.created_at DESC
-        LIMIT $${values.length}
-      `;
-
-      const result = await client.query(sql, values);
-      return NextResponse.json({ fundraisers: result.rows }, { status: 200 });
-    } finally {
-      client.release();
+    if (q) {
+      query = query.or(`title.ilike.%${q}%,story.ilike.%${q}%`);
     }
+
+    if (category) {
+      query = query.eq('category', category);
+    }
+
+    const { data: fundraisers, error: fundraisersError } = await query;
+
+    if (fundraisersError) throw fundraisersError;
+
+    // Fetch donations for each fundraiser to calculate totals
+    let fundraisersWithTotals = [];
+    if (fundraisers && fundraisers.length > 0) {
+      const fundraiserIds = fundraisers.map((f: any) => f.id);
+      const { data: donations, error: _donationsError } = await supabaseAdmin
+        .from('fundraiser_donations')
+        .select('fundraiser_id, amount')
+        .in('fundraiser_id', fundraiserIds);
+
+      // Calculate totals by fundraiser
+      const totalsByFundraiser: Record<string, { raised_amount: number; supporters: number }> = {};
+      if (donations) {
+        donations.forEach((d: any) => {
+          if (!totalsByFundraiser[d.fundraiser_id]) {
+            totalsByFundraiser[d.fundraiser_id] = { raised_amount: 0, supporters: 0 };
+          }
+          totalsByFundraiser[d.fundraiser_id].raised_amount += Number(d.amount) || 0;
+          totalsByFundraiser[d.fundraiser_id].supporters += 1;
+        });
+      }
+
+      fundraisersWithTotals = fundraisers.map((f: any) => ({
+        ...f,
+        raised_amount: totalsByFundraiser[f.id]?.raised_amount || 0,
+        supporters: totalsByFundraiser[f.id]?.supporters || 0,
+      }));
+    }
+
+    return NextResponse.json({ fundraisers: fundraisersWithTotals }, { status: 200 });
   } catch (e: unknown) {
     const message = e instanceof Error ? e.message : 'Failed to load fundraisers';
     console.error('[GET /api/fundraise]', message);
@@ -76,8 +81,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const pg = getPg();
-    if (!pg) return NextResponse.json({ error: 'Database not configured' }, { status: 500 });
+    if (!supabaseAdmin) return NextResponse.json({ error: 'Database not configured' }, { status: 500 });
 
     await ensureBaseTables();
     const body = await req.json();
@@ -100,67 +104,56 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Goal amount must be greater than zero' }, { status: 400 });
     }
 
-    const client = await pg.connect();
-    try {
-      function slugify(s: string) {
-        return s
-          .toLowerCase()
-          .trim()
-          .replace(/[^a-z0-9]+/g, '-')
-          .replace(/(^-|-$)+/g, '');
-      }
-
-      const baseSlug = slugify(title);
-      let slug = baseSlug || `fundraiser-${Date.now()}`;
-      let suffix = 1;
-
-      // Ensure slug uniqueness
-      while (true) {
-        const existing = await client.query('SELECT 1 FROM fundraisers WHERE slug = $1 LIMIT 1', [slug]);
-        if (existing.rowCount === 0) break;
-        slug = `${baseSlug}-${suffix++}`;
-      }
-
-      const insert = await client.query(
-        `INSERT INTO fundraisers (
-          organizer_id,
-          organizer_email,
-          title,
-          slug,
-          category,
-          story,
-          goal_amount,
-          currency,
-          cover_image_url,
-          status,
-          metadata
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
-        RETURNING *`,
-        [
-          payload.userId,
-          payload.userEmail,
-          title,
-          slug,
-          category || null,
-          story || null,
-          safeGoal,
-          currency,
-          coverImageUrl || null,
-          status,
-          {},
-        ]
-      );
-
-      const fundraiser = insert.rows[0];
-      return NextResponse.json({ fundraiser }, { status: 201 });
-    } finally {
-      client.release();
+    function slugify(s: string) {
+      return s
+        .toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/(^-|-$)+/g, '');
     }
+
+    const baseSlug = slugify(title);
+    let slug = baseSlug || `fundraiser-${Date.now()}`;
+    let suffix = 1;
+
+    // Ensure slug uniqueness
+    while (true) {
+      const { data: existing, error: checkError } = await supabaseAdmin
+        .from('fundraisers')
+        .select('id')
+        .eq('slug', slug)
+        .limit(1);
+
+      if (checkError) throw checkError;
+      if (!existing || existing.length === 0) break;
+      slug = `${baseSlug}-${suffix++}`;
+    }
+
+    const { data: fundraiser, error: insertError } = await supabaseAdmin
+      .from('fundraisers')
+      .insert({
+        organizer_id: payload.userId,
+        organizer_email: payload.userEmail,
+        title,
+        slug,
+        category: category || null,
+        story: story || null,
+        goal_amount: safeGoal,
+        currency,
+        cover_image_url: coverImageUrl || null,
+        status,
+        metadata: {},
+      })
+      .select('*')
+      .single();
+
+    if (insertError) throw insertError;
+
+    return NextResponse.json({ fundraiser }, { status: 201 });
   } catch (e: unknown) {
     const message = e instanceof Error ? e.message : 'Failed to create fundraiser';
     console.error('[POST /api/fundraise]', message);
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }
-
 

@@ -15,7 +15,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { initiateStkPush } from '@/lib/mpesa/stk-push';
 import { isValidPhoneNumber } from '@/lib/mpesa/utils';
-import { getPg } from '@/lib/supabase';
+import { supabaseAdmin } from '@/lib/supabase';
 
 export async function POST(req: NextRequest) {
   try {
@@ -73,8 +73,7 @@ export async function POST(req: NextRequest) {
     });
 
     // Save payment record to database
-    const pg = getPg();
-    if (!pg) {
+    if (!supabaseAdmin) {
       console.error('[STK Push] Database not configured');
       return NextResponse.json(
         { error: 'Database configuration error' },
@@ -82,69 +81,53 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    await pg.connect();
-    try {
-      const paymentRes = await pg.query(
-        `INSERT INTO payments 
-         (phone_number, amount, event_id, ticket_id, 
-          checkout_request_id, merchant_request_id, 
-          status, payment_method, metadata)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-         RETURNING id, status`,
-        [
-          phoneNumber,
-          amount,
-          eventId,
-          ticketId,
-          stkResponse.checkoutRequestId,
-          stkResponse.merchantRequestId,
-          'PENDING',
-          'mpesa',
-          JSON.stringify({
-            description,
-            initiatedAt: new Date().toISOString(),
-            responseCode: stkResponse.responseCode,
-          }),
-        ]
-      );
-
-      interface PaymentInsertRow {
-        id: string;
-        status: string;
-      }
-
-      const payment = paymentRes.rows[0] as PaymentInsertRow | undefined;
-
-      if (!payment) {
-        return NextResponse.json(
-          { error: 'Failed to create payment record' },
-          { status: 500 }
-        );
-      }
-
-      console.log('[STK Push Initiated]', {
-        paymentId: payment.id,
-        checkoutRequestId: stkResponse.checkoutRequestId,
+    const { data: payment, error: insertError } = await supabaseAdmin
+      .from('payments')
+      .insert({
+        phone_number: phoneNumber,
         amount,
-        phoneNumber,
-      });
+        event_id: eventId,
+        ticket_id: ticketId,
+        checkout_request_id: stkResponse.checkoutRequestId,
+        merchant_request_id: stkResponse.merchantRequestId,
+        status: 'PENDING',
+        payment_method: 'mpesa',
+        metadata: JSON.stringify({
+          description,
+          initiatedAt: new Date().toISOString(),
+          responseCode: stkResponse.responseCode,
+        }),
+      })
+      .select('id, status')
+      .single();
 
+    if (insertError || !payment) {
       return NextResponse.json(
-        {
-          success: true,
-          payment: {
-            id: payment.id,
-            checkoutRequestId: stkResponse.checkoutRequestId,
-            merchantRequestId: stkResponse.merchantRequestId,
-            status: 'PENDING',
-            message: stkResponse.customerMessage,
-          },
-        },
-        { status: 201 }
+        { error: 'Failed to create payment record' },
+        { status: 500 }
       );
-    } finally {
-      await pg.end();
     }
+
+    console.log('[STK Push Initiated]', {
+      paymentId: payment.id,
+      checkoutRequestId: stkResponse.checkoutRequestId,
+      amount,
+      phoneNumber,
+    });
+
+    return NextResponse.json(
+      {
+        success: true,
+        payment: {
+          id: payment.id,
+          checkoutRequestId: stkResponse.checkoutRequestId,
+          merchantRequestId: stkResponse.merchantRequestId,
+          status: 'PENDING',
+          message: stkResponse.customerMessage,
+        },
+      },
+      { status: 201 }
+    );
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unknown error';
     console.error('[STK Push Error]', message);

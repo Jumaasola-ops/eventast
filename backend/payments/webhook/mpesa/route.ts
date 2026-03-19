@@ -5,7 +5,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { getPg } from '@/lib/supabase';
+import { supabaseAdmin } from '@/lib/supabase';
 import { finalizeBookingFromSession } from '@/lib/bookings';
 
 interface StkCallback {
@@ -93,19 +93,15 @@ async function processCallback(callback: StkCallback | undefined) {
         resultDesc,
       });
 
-      const pg = getPg();
-      if (pg) {
-        const client = await pg.connect();
+      if (supabaseAdmin) {
         try {
-          await client.query(
-            'UPDATE payments_sessions SET status = $1, updated_at = now() WHERE provider_reference = $2',
-            ['failed', checkoutRequestId]
-          );
+          await supabaseAdmin
+            .from('payments_sessions')
+            .update({ status: 'failed', updated_at: new Date().toISOString() })
+            .eq('provider_reference', checkoutRequestId);
           console.log('[Payment Session Updated] Status set to failed', { checkoutRequestId });
         } catch (err) {
           console.error('[M-Pesa] Failed to update payment session status:', err);
-        } finally {
-          client.release();
         }
       }
     }
@@ -113,5 +109,4 @@ async function processCallback(callback: StkCallback | undefined) {
     console.error('[M-Pesa Callback Processing Error]', error);
   }
 }
-
 

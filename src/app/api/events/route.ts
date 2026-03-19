@@ -1,61 +1,60 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { listEvents as listMemoryEvents, createEvent as createMemoryEvent } from '@/lib/db';
-import { ensureBaseTables, ensurePerEventTables, getPg } from '@/lib/supabase';
+import { supabaseAdmin, ensureBaseTables } from '@/lib/supabase';
 import { verifyToken } from '@/lib/jwt';
 import { cachedQuery, clearCachePattern } from '@/lib/cache';
 
 export async function GET() {
-  // Use cache for events list (10-minute TTL)
-  const pg = getPg();
-  if (pg) {
-    try {
-      console.log('[GET /api/events] Fetching from Postgres...');
-      const events = await cachedQuery(
-        'events:list',
-        [],
-        async () => {
-          let client;
-          try {
-            client = await pg.connect();
-          } catch (connError) {
-            const errMsg = connError instanceof Error ? connError.message : String(connError);
-            console.error('[GET /api/events] Database connection failed:', errMsg);
-            throw connError;
-          }
-          try {
-            const result = await client.query('SELECT * FROM events ORDER BY date ASC');
-            // Sanitize tickets field to ensure valid JSON for each event
-            return (result.rows ?? []).map((event: any) => {
-              try {
-                return {
-                  ...event,
-                  tickets: Array.isArray(event.tickets) 
-                    ? event.tickets 
-                    : (typeof event.tickets === 'string' ? JSON.parse(event.tickets) : [])
-                };
-              } catch (e) {
-                console.error('[GET /api/events] Error sanitizing event:', event.id, e);
-                return { ...event, tickets: [] };
-              }
-            });
-          } finally {
-            client.release();
-          }
-        },
-        10 * 60 * 1000 // 10-minute cache TTL
-      );
-      console.log('[GET /api/events] Returning', events.length, 'events from cache');
-      return NextResponse.json({ events });
-    } catch (e: unknown) {
-      const message = e instanceof Error ? e.message : 'Failed to fetch events';
-      console.error('[GET /api/events] Query error:', message);
-      console.log('[GET /api/events] Falling back to in-memory store');
-      // Fallback to in-memory if Postgres fails
+  try {
+    if (!supabaseAdmin) {
+      console.log('[GET /api/events] Supabase not configured, using in-memory store');
       return NextResponse.json({ events: listMemoryEvents() });
     }
+
+    // Use cache for events list (10-minute TTL)
+    const events = await cachedQuery(
+      'events:list',
+      [],
+      async () => {
+        if (!supabaseAdmin) {
+          return [];
+        }
+
+        console.log('[GET /api/events] Fetching from Supabase...');
+        const { data, error } = await supabaseAdmin
+          .from('events')
+          .select('*')
+          .order('date', { ascending: true });
+
+        if (error) {
+          throw new Error(`[GET /api/events] Supabase error: ${error.message}`);
+        }
+
+        // Sanitize tickets field to ensure valid JSON for each event
+        return (data ?? []).map((event: any) => {
+          try {
+            return {
+              ...event,
+              tickets: Array.isArray(event.tickets) 
+                ? event.tickets 
+                : (typeof event.tickets === 'string' ? JSON.parse(event.tickets) : [])
+            };
+          } catch (e) {
+            console.error('[GET /api/events] Error sanitizing event:', event.id, e);
+            return { ...event, tickets: [] };
+          }
+        });
+      },
+      10 * 60 * 1000 // 10-minute cache TTL
+    );
+
+    console.log('[GET /api/events] Returning', events.length, 'events from cache');
+    return NextResponse.json({ events });
+  } catch (e: unknown) {
+    const message = e instanceof Error ? e.message : 'Failed to fetch events';
+    console.error('[GET /api/events] Error:', message);
+    return NextResponse.json({ events: listMemoryEvents() });
   }
-  const events = listMemoryEvents();
-  return NextResponse.json({ events });
 }
 
 export async function POST(req: NextRequest) {
@@ -104,9 +103,20 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Missing required fields: title, date, venue, and at least one ticket tier' }, { status: 400 });
     }
 
-    // Use Postgres client if available
-    const pg = getPg();
-    if (pg) {
+    // generate slug from title
+    const slug = String(title || '')
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/(^-|-$)+/g, '');
+
+    const sanitizedTickets = tickets.map((t) => ({
+      name: String(t.name),
+      price: Number(t.price ?? 0)
+    }));
+
+    // Use Supabase if available
+    if (supabaseAdmin) {
       try {
         await ensureBaseTables();
         console.log('[POST /api/events] Base tables ensured');
@@ -114,72 +124,45 @@ export async function POST(req: NextRequest) {
         console.error('[POST /api/events] Error ensuring base tables:', e);
       }
 
-      // generate slug from title
-      const slug = String(title || '')
-        .toLowerCase()
-        .trim()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/(^-|-$)+/g, '');
-
-      const sanitizedTickets = tickets.map((t) => ({
-        name: String(t.name),
-        price: Number(t.price ?? 0)
-      }));
-
-      console.log('[POST /api/events] Creating event in Postgres:', { title, date, venue, organizer, organizerId });
+      console.log('[POST /api/events] Creating event in Supabase:', { title, date, venue, organizer, organizerId });
       
-      const client = await pg.connect();
-      try {
-        const result = await client.query(
-          `INSERT INTO events (title, slug, date, time, venue, category, banner_url, description, organizer, contact, capacity, organizer_id, tickets)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-           RETURNING *`,
-          [
-            title,
-            slug || null,
-            date,
-            time ?? null,
-            venue,
-            category ?? null,
-            bannerUrl ?? null,
-            description ?? null,
-            organizer ?? null,
-            contact ?? null,
-            capacity ?? null,
-            organizerId,
-            JSON.stringify(sanitizedTickets)
-          ]
-        );
+      const { data: eventData, error } = await supabaseAdmin
+        .from('events')
+        .insert([{
+          title,
+          slug: slug || null,
+          date,
+          time: time ?? null,
+          venue,
+          category: category ?? null,
+          banner_url: bannerUrl ?? null,
+          description: description ?? null,
+          organizer: organizer ?? null,
+          contact: contact ?? null,
+          capacity: capacity ?? null,
+          organizer_id: organizerId,
+          tickets: sanitizedTickets,
+        }])
+        .select();
 
-        const data = result.rows[0];
-        console.log('[POST /api/events] Event created in Postgres:', data);
-        
-        // Clear events cache after creating new event
-        clearCachePattern('events');
-        
-        try {
-          const eventId = String(data.id);
-          await ensurePerEventTables(eventId);
-          console.log('[POST /api/events] Per-event tables ensured for:', eventId);
-        } catch (e) {
-          console.error('[POST /api/events] Error ensuring per-event tables:', e);
-        }
-        return NextResponse.json({ event: data }, { status: 201 });
-      } finally {
-        client.release();
+      if (error) {
+        console.error('[POST /api/events] Supabase insert error:', error);
+        throw new Error(error.message);
       }
+
+      const eventRecord = eventData?.[0];
+      console.log('[POST /api/events] Event created in Supabase:', eventRecord);
+      
+      // Clear events cache after creating new event
+      clearCachePattern('events');
+
+      return NextResponse.json({ event: eventRecord }, { status: 201 });
     }
 
-    // Fallback: in-memory store if Postgres not configured
-    const memSlug = String(title || '')
-      .toLowerCase()
-      .trim()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/(^-|-$)+/g, '');
-
+    // Fallback: in-memory store if Supabase not configured
     const mem = createMemoryEvent({
       title,
-      slug: memSlug || undefined,
+      slug: slug || undefined,
       date,
       time,
       venue,
@@ -189,7 +172,7 @@ export async function POST(req: NextRequest) {
       organizer,
       contact,
       capacity,
-      tickets: tickets.map((t) => ({ name: String(t.name), price: Number(t.price ?? 0) })),
+      tickets: sanitizedTickets,
     });
     return NextResponse.json({ event: mem }, { status: 201 });
   } catch (e: unknown) {

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { ensureBaseTables, getPg } from '@/lib/supabase';
+import { ensureBaseTables, supabaseAdmin } from '@/lib/supabase';
 
 // Internal-only key for recording donations from payment flows / webhooks
 const { INTERNAL_API_KEY } = process.env;
@@ -12,39 +12,41 @@ export async function GET(
   const { id } = await context.params;
 
   try {
-    const pg = getPg();
-    if (!pg) {
+    if (!supabaseAdmin) {
       return NextResponse.json({ donations: [] }, { status: 200 });
     }
 
     await ensureBaseTables();
-    const client = await pg.connect();
-    try {
-      const { searchParams } = new URL(req.url);
-      const limit = Math.min(Number(searchParams.get('limit')) || 20, 50);
+    const { searchParams } = new URL(req.url);
+    const limit = Math.min(Number(searchParams.get('limit')) || 20, 50);
 
-      const sql = `
-        SELECT
-          d.id,
-          d.created_at,
-          d.donor_name,
-          d.donor_message,
-          d.amount,
-          d.currency
-        FROM fundraiser_donations d
-        JOIN fundraisers f
-          ON f.id = d.fundraiser_id
-        WHERE (f.id = $1 OR f.slug = $1)
-          AND d.is_public = true
-        ORDER BY d.created_at DESC
-        LIMIT $2
-      `;
+    // Fetch fundraiser first
+    const { data: fundraiser, error: fundraiserError } = await supabaseAdmin
+      .from('fundraisers')
+      .select('id')
+      .or(`id.eq.${id},slug.eq.${id}`)
+      .limit(1)
+      .single();
 
-      const result = await client.query(sql, [id, limit]);
-      return NextResponse.json({ donations: result.rows }, { status: 200 });
-    } finally {
-      client.release();
+    if (fundraiserError || !fundraiser) {
+      return NextResponse.json({ donations: [] }, { status: 200 });
     }
+
+    // Fetch donations
+    const { data: donations, error: donationsError } = await supabaseAdmin
+      .from('fundraiser_donations')
+      .select('id, created_at, donor_name, donor_message, amount, currency')
+      .eq('fundraiser_id', fundraiser.id)
+      .eq('is_public', true)
+      .order('created_at', { ascending: false })
+      .limit(limit);
+
+    if (donationsError) {
+      console.error('[GET /api/fundraise/[id]/donations]', donationsError);
+      return NextResponse.json({ donations: [] }, { status: 200 });
+    }
+
+    return NextResponse.json({ donations: donations || [] }, { status: 200 });
   } catch (e: unknown) {
     const message = e instanceof Error ? e.message : 'Failed to load donations';
     console.error('[GET /api/fundraise/[id]/donations]', message);
@@ -71,8 +73,7 @@ export async function POST(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const pg = getPg();
-    if (!pg) return NextResponse.json({ error: 'Database not configured' }, { status: 500 });
+    if (!supabaseAdmin) return NextResponse.json({ error: 'Database not configured' }, { status: 500 });
 
     await ensureBaseTables();
     const body = await req.json();
@@ -93,49 +94,45 @@ export async function POST(
 
     const safeAmount = Math.max(0, Math.round(amount * 100) / 100);
 
-    const client = await pg.connect();
-    try {
-      const fundraiserRes = await client.query('SELECT id FROM fundraisers WHERE id = $1 OR slug = $1 LIMIT 1', [id]);
-      if (fundraiserRes.rowCount === 0) {
-        return NextResponse.json({ error: 'Fundraiser not found' }, { status: 404 });
-      }
-      const fundraiserId = fundraiserRes.rows[0].id;
+    // Find fundraiser
+    const { data: fundraiser, error: fundraiserError } = await supabaseAdmin
+      .from('fundraisers')
+      .select('id')
+      .or(`id.eq.${id},slug.eq.${id}`)
+      .limit(1)
+      .single();
 
-      const insert = await client.query(
-        `INSERT INTO fundraiser_donations (
-          fundraiser_id,
-          donor_name,
-          donor_message,
-          amount,
-          currency,
-          country,
-          payment_provider,
-          payment_reference,
-          is_public
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
-        RETURNING id, created_at, donor_name, donor_message, amount, currency`,
-        [
-          fundraiserId,
-          donorName || null,
-          donorMessage || null,
-          safeAmount,
-          currency,
-          country || null,
-          paymentProvider || null,
-          paymentReference || null,
-          Boolean(isPublic),
-        ]
-      );
-
-      return NextResponse.json({ donation: insert.rows[0] }, { status: 201 });
-    } finally {
-      client.release();
+    if (fundraiserError || !fundraiser) {
+      return NextResponse.json({ error: 'Fundraiser not found' }, { status: 404 });
     }
+
+    // Insert donation
+    const { data: donation, error: insertError } = await supabaseAdmin
+      .from('fundraiser_donations')
+      .insert({
+        fundraiser_id: fundraiser.id,
+        donor_name: donorName || null,
+        donor_message: donorMessage || null,
+        amount: safeAmount,
+        currency,
+        country: country || null,
+        payment_provider: paymentProvider || null,
+        payment_reference: paymentReference || null,
+        is_public: Boolean(isPublic),
+      })
+      .select('id, created_at, donor_name, donor_message, amount, currency')
+      .single();
+
+    if (insertError) {
+      console.error('[POST /api/fundraise/[id]/donations] Insert error:', insertError);
+      throw insertError;
+    }
+
+    return NextResponse.json({ donation }, { status: 201 });
   } catch (e: unknown) {
     const message = e instanceof Error ? e.message : 'Failed to record donation';
     console.error('[POST /api/fundraise/[id]/donations]', message);
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }
-
 

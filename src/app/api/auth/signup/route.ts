@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth as adminAuth, db } from '@/lib/firebaseAdmin';
 import { generateToken, JWTPayload } from '@/lib/jwt';
-import { getPg } from '@/lib/supabase';
+import { supabaseAdmin } from '@/lib/supabase';
 import { redisIncr, redisSet } from '@/lib/redis';
 
 const RATE_LIMIT_MAX_ATTEMPTS = 3;
@@ -278,42 +278,23 @@ export async function POST(request: NextRequest) {
 
     // Log to Supabase auth_audit_logs table
     try {
-      const pg = getPg();
-      if (!pg) {
-        console.warn('Supabase client is unavailable, skipping audit log');
-      } else {
-        let client;
-        try {
-          client = await pg.connect();
-          const userAgent = request.headers.get('user-agent');
-          const browserInfo = extractBrowserInfo(userAgent);
-          
-          await client.query(
-            `INSERT INTO public.auth_audit_logs (user_id, user_email, event_type, ip_address, user_agent, status, device_info)
-             VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-            [
-              firebaseUser.uid,
-              sanitizedEmail,
-              'signup',
-              clientIP,
-              userAgent,
-              'success',
-              JSON.stringify({
-                browser: browserInfo,
-              }),
-            ]
-          );
-        } catch (queryError) {
-          console.error('Supabase query failed:', queryError);
-        } finally {
-          if (client) {
-            try {
-              client.release();
-            } catch (releaseError) {
-              console.error('Failed to release Supabase client:', releaseError);
-            }
-          }
-        }
+      if (supabaseAdmin) {
+        const userAgent = request.headers.get('user-agent');
+        const browserInfo = extractBrowserInfo(userAgent);
+        
+        await supabaseAdmin
+          .from('auth_audit_logs')
+          .insert({
+            user_id: firebaseUser.uid,
+            user_email: sanitizedEmail,
+            event_type: 'signup',
+            ip_address: clientIP,
+            user_agent: userAgent,
+            status: 'success',
+            device_info: JSON.stringify({
+              browser: browserInfo,
+            }),
+          });
       }
     } catch (supabaseLogError) {
       console.warn('Failed to initialize Supabase logging:', supabaseLogError);

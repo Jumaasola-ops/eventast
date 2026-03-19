@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { ensureBaseTables, getPg } from '@/lib/supabase';
+import { ensureBaseTables, supabaseAdmin } from '@/lib/supabase';
 
 // Get a single fundraiser with aggregated totals
 export async function GET(
@@ -9,39 +9,45 @@ export async function GET(
   const { id } = await context.params;
 
   try {
-    const pg = getPg();
-    if (!pg) {
+    if (!supabaseAdmin) {
       return NextResponse.json({ fundraiser: null }, { status: 200 });
     }
 
     await ensureBaseTables();
-    const client = await pg.connect();
-    try {
-      const sql = `
-        SELECT
-          f.*,
-          COALESCE(SUM(d.amount), 0) AS raised_amount,
-          COUNT(d.*) AS supporters
-        FROM fundraisers f
-        LEFT JOIN fundraiser_donations d
-          ON d.fundraiser_id = f.id
-        WHERE f.id = $1 OR f.slug = $1
-        GROUP BY f.id
-        LIMIT 1
-      `;
-      const result = await client.query(sql, [id]);
-      if (result.rowCount === 0) {
-        return NextResponse.json({ fundraiser: null }, { status: 404 });
-      }
-      return NextResponse.json({ fundraiser: result.rows[0] }, { status: 200 });
-    } finally {
-      client.release();
+
+    // Fetch fundraiser
+    const { data: fundraiser, error: fundraiserError } = await supabaseAdmin
+      .from('fundraisers')
+      .select('*')
+      .or(`id.eq.${id},slug.eq.${id}`)
+      .limit(1)
+      .single();
+
+    if (fundraiserError || !fundraiser) {
+      return NextResponse.json({ fundraiser: null }, { status: 404 });
     }
+
+    // Fetch donations to calculate totals
+    const { data: donations } = await supabaseAdmin
+      .from('fundraiser_donations')
+      .select('amount')
+      .eq('fundraiser_id', fundraiser.id);
+
+    // Calculate raised amount and supporters
+    const raisedAmount = donations?.reduce((sum: number, d: any) => sum + (Number(d.amount) || 0), 0) || 0;
+    const supporters = donations?.length || 0;
+
+    const result = {
+      ...fundraiser,
+      raised_amount: raisedAmount,
+      supporters,
+    };
+
+    return NextResponse.json({ fundraiser: result }, { status: 200 });
   } catch (e: unknown) {
     const message = e instanceof Error ? e.message : 'Failed to load fundraiser';
     console.error('[GET /api/fundraise/[id]]', message);
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }
-
 

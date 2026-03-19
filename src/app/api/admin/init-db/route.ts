@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { ensureBaseTables, getPg } from '@/lib/supabase';
+import { ensureBaseTables } from '@/lib/supabase';
 
 /**
  * Initialize database tables - call this once to set up the schema
@@ -15,14 +15,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         { error: 'Unauthorized' },
         { status: 403 }
-      );
-    }
-
-    const pg = getPg();
-    if (!pg) {
-      return NextResponse.json(
-        { error: 'Database connection not configured' },
-        { status: 500 }
       );
     }
 
