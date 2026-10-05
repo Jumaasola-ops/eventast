@@ -87,6 +87,11 @@ class SupabaseQueryExecutor {
     return this;
   }
 
+  release(): void {
+    // No-op for Supabase: the client is shared and managed by the SDK.
+    // This keeps pg-style compatibility for older code paths.
+  }
+
   async end() {
     // No-op for Supabase - no persistent connections to close
   }
